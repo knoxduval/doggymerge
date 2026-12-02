@@ -104,6 +104,8 @@ main.studio {
 .chip-btn:hover:not(:disabled) { background: var(--surface-2); }
 .chip-btn:disabled { opacity: 0.35; cursor: default; }
 .chip-btn.danger { color: var(--danger); }
+.chip-btn.accent { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-strong); }
+.chip-btn.accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
 
 /* ---------- Animation preview ---------- */
 .anim-row { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
@@ -315,4 +317,9 @@ main.studio {
 }
 @media (max-width: 380px) {
   .draw-page .brand h1 { display: none; }
+}
+
+@media (max-width: 480px) {
+  .frame-buttons { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 5px; }
+  .chip-btn { padding: 6px 9px; font-size: 0.8rem; white-space: nowrap; }
 }

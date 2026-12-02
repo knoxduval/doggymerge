@@ -3,7 +3,7 @@
 import {
   SIZES, getPixel, setPixel, drawLine, floodFill, normalizeHex,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
+  moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
 } from "./model.js";
 import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
 
@@ -368,6 +368,7 @@ function updateFrameControls() {
   next.title = last ? "Add a new frame (→)" : "Next frame (→)";
   next.classList.toggle("is-add", last);
   $("#move-left").disabled = current === 0;
+  $("#same-btn").disabled = current === 0;
   $("#move-right").disabled = last;
 }
 
@@ -408,6 +409,16 @@ $("#dup-frame").addEventListener("click", () => frameAction(() => {
   toast(`That's the limit of ${MAX_FRAMES} frames`);
   return false;
 }));
+function sameAsLast() {
+  const { frames, current } = state.doc;
+  if (current === 0) { toast("This is the first frame, so there's nothing before it"); return; }
+  const hadDrawing = frames[current].some((p) => p !== null);
+  let copied = false;
+  frameAction(() => (copied = copyFromPrevious(state.doc)));
+  if (!copied) toast("This frame already matches the last one");
+  else if (hadDrawing) toast("Replaced with the last frame — Undo brings yours back");
+}
+$("#same-btn").addEventListener("click", sameAsLast);
 $("#move-left").addEventListener("click", () => frameAction(() => moveFrame(state.doc, -1)));
 $("#move-right").addEventListener("click", () => frameAction(() => moveFrame(state.doc, 1)));
 $("#del-frame").addEventListener("click", () => {
@@ -898,7 +909,8 @@ document.addEventListener("keydown", (e) => {
   if (tools[k]) { setTool(tools[k]); return; }
   if (e.key === "#") { $("#grid-toggle").click(); return; }
   if (k === "m") { $("#mirror-toggle").click(); return; }
-  if (k === "o") { $("#onion-toggle").click(); }
+  if (k === "o") { $("#onion-toggle").click(); return; }
+  if (k === "l") { sameAsLast(); }
 });
 
 // ---------- Toast ----------

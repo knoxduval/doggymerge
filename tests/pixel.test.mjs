@@ -4,7 +4,7 @@ import {
   createImage, getPixel, setPixel, linePoints, drawLine, floodFill, isEmpty,
   resizeImage, normalizeHex, createHistory, serialize, deserialize,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame,
+  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame, copyFromPrevious,
 } from "../js/pixel/model.js";
 
 test("a new image is transparent", () => {
@@ -189,4 +189,16 @@ test("deserialize reads single-image saves and rejects junk", () => {
   assert.equal(deserialize("not json"), null);
   assert.equal(deserialize(JSON.stringify({ width: 2, height: 2, pixels: [null] })), null);
   assert.equal(deserialize(JSON.stringify({ v: 2, width: 1, height: 1, colors: [], frames: [[0, 0]] })), null);
+});
+
+test("copyFromPrevious makes the current frame match the one before", () => {
+  const doc = createDoc(2, 1);
+  setPixel(editFrame(doc), 0, 0, "#111111");
+  assert.equal(copyFromPrevious(doc), false); // first frame: nothing before it
+  insertFrame(doc);
+  setPixel(editFrame(doc), 1, 0, "#222222");
+  assert.equal(copyFromPrevious(doc), true);
+  assert.deepEqual(doc.frames[1], ["#111111", null]);
+  assert.notEqual(doc.frames[1], doc.frames[0]); // a copy, not shared
+  assert.equal(copyFromPrevious(doc), false); // already the same
 });

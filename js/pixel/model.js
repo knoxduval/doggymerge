@@ -152,6 +152,18 @@ export function duplicateFrame(doc) {
   return insertFrame(doc, doc.frames[doc.current]);
 }
 
+// Replaces the current frame with a copy of the one before it ("Same as Last").
+// Returns false on the first frame, or when the two already match.
+export function copyFromPrevious(doc) {
+  const i = doc.current;
+  if (i === 0) return false;
+  const prev = doc.frames[i - 1];
+  const cur = doc.frames[i];
+  if (prev.every((p, k) => p === cur[k])) return false;
+  doc.frames[i] = prev.slice();
+  return true;
+}
+
 // Removes the current frame. The last remaining frame is cleared instead.
 export function deleteFrame(doc) {
   if (doc.frames.length === 1) {
