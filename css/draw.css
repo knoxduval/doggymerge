@@ -323,3 +323,12 @@ main.studio {
   .frame-buttons { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 5px; }
   .chip-btn { padding: 6px 9px; font-size: 0.8rem; white-space: nowrap; }
 }
+
+/* "✨ New animation" shortens to "✨ New" when space is tight. */
+@media (max-width: 900px) {
+  .top-label-long { display: none; }
+}
+@media (max-width: 520px) {
+  .draw-page .brand h1 { display: none; }
+  .top-actions { gap: 5px; }
+}

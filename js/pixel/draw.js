@@ -774,7 +774,7 @@ async function newProject() {
   if (!(await confirmLeave())) return;
   $("#projects-dialog").close();
   loadDocument(createDoc(state.doc.width, state.doc.height), { fps: DEFAULT_FPS });
-  toast("New project started");
+  toast("New animation started");
 }
 
 async function openProject(p) {
@@ -883,6 +883,7 @@ $("#favorites-btn").addEventListener("click", () => {
 });
 $("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
 $("#new-project-btn").addEventListener("click", newProject);
+$("#new-anim-btn").addEventListener("click", newProject);
 // Clicking the dim backdrop closes the favorites sheet.
 $("#projects-dialog").addEventListener("click", (e) => {
   const d = e.currentTarget;

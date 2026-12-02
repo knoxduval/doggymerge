@@ -23,7 +23,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - **Animation frames**: **Next ▶** moves to the next frame, or adds a new blank grid on the last one. **Same as Last** copies the previous frame onto the current one so you only redraw what moves. Frames show as thumbnails you can tap, copy, reorder or delete, and the previous frame shows faintly (onion skin) so you can line up the next drawing.
 - **Playback**: a live preview loops through all frames at 1–24 frames per second.
 - Undo/redo (including frame changes), and your animation autosaves in the browser.
-- **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account; elsewhere they're stored in the browser.
+- **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account; elsewhere they're stored in the browser.
 - **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
 - Keyboard: B pencil · E eraser · G fill · I pick · ←/→ frames · L same as last · Space play · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
