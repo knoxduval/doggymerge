@@ -105,30 +105,106 @@ export function normalizeHex(value) {
   return /^#[0-9a-f]{6}$/.test(v) ? v : null;
 }
 
-// Undo/redo of whole-image snapshots. A snapshot is taken before each stroke,
-// which is cheap at these sizes (at most 64 × 64 = 4096 cells).
+// ---------- Animation document ----------
+// A document is a stack of same-sized frames: { width, height, frames: [pixels], current }.
+// Frame pixel arrays are treated as immutable once stored in history: anything that edits a
+// frame first calls editFrame(), which swaps in a fresh copy (copy-on-write). That lets each
+// history snapshot share unchanged frames instead of copying the whole animation.
+
+export const MAX_FRAMES = 120;
+
+export function createDoc(width, height, frames) {
+  const n = width * height;
+  const list = (frames && frames.length ? frames : [null]).map((f) =>
+    f && f.length === n ? f.slice() : new Array(n).fill(null));
+  return { width, height, frames: list, current: 0 };
+}
+
+// An image view of one frame (shares its pixel array).
+export function frameView(doc, i = doc.current) {
+  return { width: doc.width, height: doc.height, pixels: doc.frames[i] };
+}
+
+// Makes the current frame safe to mutate and returns a view of it.
+export function editFrame(doc) {
+  doc.frames[doc.current] = doc.frames[doc.current].slice();
+  return frameView(doc);
+}
+
+const clampIndex = (doc, i) => Math.min(Math.max(i, 0), doc.frames.length - 1);
+
+export function goToFrame(doc, i) {
+  doc.current = clampIndex(doc, i);
+  return doc.current;
+}
+
+// Inserts a frame after the current one (blank, or a copy of `pixels`) and selects it.
+// Returns false at the frame limit.
+export function insertFrame(doc, pixels = null) {
+  if (doc.frames.length >= MAX_FRAMES) return false;
+  const frame = pixels ? pixels.slice() : new Array(doc.width * doc.height).fill(null);
+  doc.frames.splice(doc.current + 1, 0, frame);
+  doc.current++;
+  return true;
+}
+
+export function duplicateFrame(doc) {
+  return insertFrame(doc, doc.frames[doc.current]);
+}
+
+// Removes the current frame. The last remaining frame is cleared instead.
+export function deleteFrame(doc) {
+  if (doc.frames.length === 1) {
+    doc.frames[0] = new Array(doc.width * doc.height).fill(null);
+    return;
+  }
+  doc.frames.splice(doc.current, 1);
+  doc.current = clampIndex(doc, doc.current);
+}
+
+// Moves the current frame one step left (-1) or right (+1). Returns true if it moved.
+export function moveFrame(doc, dir) {
+  const to = doc.current + dir;
+  if (to < 0 || to >= doc.frames.length) return false;
+  [doc.frames[doc.current], doc.frames[to]] = [doc.frames[to], doc.frames[doc.current]];
+  doc.current = to;
+  return true;
+}
+
+export function resizeDoc(doc, width, height) {
+  const frames = doc.frames.map((pixels) =>
+    resizeImage({ width: doc.width, height: doc.height, pixels }, width, height).pixels);
+  return { width, height, frames, current: doc.current };
+}
+
+export function isDocEmpty(doc) {
+  return doc.frames.every((pixels) => pixels.every((p) => p === null));
+}
+
+// Undo/redo of document snapshots. Call push() before every change, then editFrame() or
+// replace frames, never mutate a stored frame in place.
 export function createHistory(limit = MAX_HISTORY) {
   const undoStack = [];
   const redoStack = [];
-  const snap = (img) => ({ width: img.width, height: img.height, pixels: img.pixels.slice() });
+  const snap = (doc) => ({ width: doc.width, height: doc.height, current: doc.current, frames: doc.frames.slice() });
+  const restore = (s) => ({ ...s, frames: s.frames.slice() });
   return {
-    // Call before changing `img`.
-    push(img) {
-      undoStack.push(snap(img));
+    push(doc) {
+      undoStack.push(snap(doc));
       if (undoStack.length > limit) undoStack.shift();
       redoStack.length = 0;
     },
-    // Drops the last snapshot (for a stroke that turned out to change nothing).
+    // Drops the last snapshot (for an action that turned out to change nothing).
     discard() { undoStack.pop(); },
-    undo(img) {
+    undo(doc) {
       if (!undoStack.length) return null;
-      redoStack.push(snap(img));
-      return undoStack.pop();
+      redoStack.push(snap(doc));
+      return restore(undoStack.pop());
     },
-    redo(img) {
+    redo(doc) {
       if (!redoStack.length) return null;
-      undoStack.push(snap(img));
-      return redoStack.pop();
+      undoStack.push(snap(doc));
+      return restore(redoStack.pop());
     },
     clear() { undoStack.length = 0; redoStack.length = 0; },
     get canUndo() { return undoStack.length > 0; },
@@ -136,19 +212,42 @@ export function createHistory(limit = MAX_HISTORY) {
   };
 }
 
-// Serialization for localStorage.
-export function serialize(img) {
-  return JSON.stringify({ v: 1, width: img.width, height: img.height, pixels: img.pixels });
+// ---------- Serialization ----------
+// v2 stores a shared color list and each frame as indices into it (0 = transparent),
+// which keeps a long animation small enough for localStorage.
+export function serialize(doc, extra = {}) {
+  const colors = [];
+  const index = new Map();
+  const frames = doc.frames.map((pixels) => pixels.map((p) => {
+    if (p === null) return 0;
+    if (!index.has(p)) { colors.push(p); index.set(p, colors.length); }
+    return index.get(p);
+  }));
+  return JSON.stringify({ v: 2, width: doc.width, height: doc.height, current: doc.current, colors, frames, ...extra });
 }
 
+// Returns { doc, data } (data = the parsed object, for extra fields), or null.
+// Also reads v1 saves, which held a single image.
 export function deserialize(raw) {
   try {
     const d = JSON.parse(raw);
     if (!d || !Number.isInteger(d.width) || !Number.isInteger(d.height)) return null;
     if (d.width < 1 || d.height < 1 || d.width > 256 || d.height > 256) return null;
-    if (!Array.isArray(d.pixels) || d.pixels.length !== d.width * d.height) return null;
-    const pixels = d.pixels.map((p) => (p === null ? null : normalizeHex(p)));
-    return createImage(d.width, d.height, pixels);
+    const n = d.width * d.height;
+    let frames;
+    if (d.v === 2) {
+      if (!Array.isArray(d.colors) || !Array.isArray(d.frames) || !d.frames.length) return null;
+      const colors = d.colors.map(normalizeHex);
+      frames = d.frames.slice(0, MAX_FRAMES).map((f) =>
+        Array.isArray(f) && f.length === n ? f.map((i) => (i > 0 && colors[i - 1]) || null) : null);
+    } else {
+      if (!Array.isArray(d.pixels) || d.pixels.length !== n) return null;
+      frames = [d.pixels.map((p) => (p === null ? null : normalizeHex(p)))];
+    }
+    if (frames.some((f) => !f)) return null;
+    const doc = createDoc(d.width, d.height, frames);
+    goToFrame(doc, Number.isInteger(d.current) ? d.current : 0);
+    return { doc, data: d };
   } catch {
     return null;
   }

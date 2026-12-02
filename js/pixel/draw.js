@@ -1,14 +1,18 @@
-// Pixel Studio UI: canvas rendering, pointer drawing, tools, colors, autosave and export.
+// Pixel Studio UI: canvas rendering, pointer drawing, tools, colors, frames, playback,
+// autosave and export.
 import {
-  SIZES, createImage, getPixel, setPixel, drawLine, floodFill, isEmpty, resizeImage,
-  normalizeHex, createHistory, serialize, deserialize,
+  SIZES, getPixel, setPixel, drawLine, floodFill, normalizeHex,
+  createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
+  moveFrame, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
 } from "./model.js";
 
 const IMAGE_KEY = "pixelstudio.image.v1";
 const SETTINGS_KEY = "pixelstudio.settings.v1";
 const DEFAULT_SIZE = 32;
+const DEFAULT_FPS = 6;
 const RECENT_MAX = 8;
 const EXPORT_TARGET_PX = 1024;
+const ONION_ALPHA = 0.28;
 
 const PALETTE = [
   "#1a1c2c", "#4a4e5a", "#8b8f99", "#c7cbd1", "#ffffff", "#5d3a26", "#9a6340", "#d8a46b",
@@ -22,20 +26,29 @@ const ctx = canvas.getContext("2d");
 
 // ---------- State ----------
 const settings = loadSettings();
+const saved = loadDoc();
 const state = {
-  img: loadImage() || createImage(DEFAULT_SIZE, DEFAULT_SIZE),
+  doc: saved?.doc || createDoc(DEFAULT_SIZE, DEFAULT_SIZE),
+  fps: clampFps(saved?.data?.fps ?? DEFAULT_FPS),
   tool: "pencil",
   color: normalizeHex(settings.color) || "#1a1c2c",
   showGrid: settings.showGrid !== false,
   mirror: !!settings.mirror,
+  onion: settings.onion !== false,
   recent: Array.isArray(settings.recent) ? settings.recent.map(normalizeHex).filter(Boolean).slice(0, RECENT_MAX) : [],
   hover: null, // [x, y] under the pointer
-  stroke: null, // { pointerId, tool, color, last: [x, y], changed }
+  stroke: null, // { pointerId, img, color, last: [x, y], changed }
+  playing: false,
+  playIndex: 0,
 };
 const history = createHistory();
 
+function clampFps(n) {
+  return Math.min(24, Math.max(1, Math.round(Number(n)) || DEFAULT_FPS));
+}
+
 // ---------- Storage (guarded: storage can be unavailable) ----------
-function loadImage() {
+function loadDoc() {
   try { return deserialize(localStorage.getItem(IMAGE_KEY)); } catch { return null; }
 }
 function loadSettings() {
@@ -45,29 +58,54 @@ let saveTimer;
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(IMAGE_KEY, serialize(state.img)); } catch { /* ignore */ }
+    try { localStorage.setItem(IMAGE_KEY, serialize(state.doc, { fps: state.fps })); } catch { /* ignore */ }
   }, 250);
 }
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      color: state.color, showGrid: state.showGrid, mirror: state.mirror, recent: state.recent,
+      color: state.color, showGrid: state.showGrid, mirror: state.mirror, onion: state.onion, recent: state.recent,
     }));
   } catch { /* ignore */ }
 }
 
-// ---------- Rendering ----------
+// ---------- Colors for rendering ----------
 // A host page can force a theme with data-theme on <html>; otherwise follow the OS.
 function isDark() {
   const forced = document.documentElement.dataset.theme;
   if (forced === "dark" || forced === "light") return forced === "dark";
   return matchMedia("(prefers-color-scheme: dark)").matches;
 }
-
 function themeColor(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
+const rgbCache = new Map();
+function hexToRgb(hex) {
+  let c = rgbCache.get(hex);
+  if (!c) {
+    const n = parseInt(hex.slice(1), 16);
+    c = [n >> 16, (n >> 8) & 255, n & 255];
+    rgbCache.set(hex, c);
+  }
+  return c;
+}
 
+// Draws a frame at 1 canvas pixel per cell (thumbnails and the preview; CSS scales them up).
+function paintSmall(cnv, pixels) {
+  const { width: W, height: H } = state.doc;
+  if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
+  const c = cnv.getContext("2d");
+  const data = c.createImageData(W, H);
+  for (let i = 0; i < pixels.length; i++) {
+    const p = pixels[i];
+    if (!p) continue;
+    const [r, g, b] = hexToRgb(p);
+    data.data.set([r, g, b, 255], i * 4);
+  }
+  c.putImageData(data, 0, 0);
+}
+
+// ---------- Main canvas ----------
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const size = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -79,21 +117,37 @@ function resizeCanvas() {
 }
 
 function render() {
-  const { width: W, height: H, pixels } = state.img;
+  const { width: W, height: H, frames, current } = state.doc;
+  const pixels = frames[current];
+  const onion = state.onion && current > 0 ? frames[current - 1] : null;
   const cw = canvas.width / W;
   const ch = canvas.height / H;
   const edgeX = (x) => Math.round(x * cw);
   const edgeY = (y) => Math.round(y * ch);
   const dark = isDark();
   const checker = dark ? ["#3a3330", "#2f2926"] : ["#ffffff", "#ebe4de"];
+  const cell = (x, y) => {
+    const x0 = edgeX(x), y0 = edgeY(y);
+    ctx.fillRect(x0, y0, edgeX(x + 1) - x0, edgeY(y + 1) - y0);
+  };
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const p = pixels[y * W + x];
       ctx.fillStyle = p || checker[(x + y) & 1];
-      const x0 = edgeX(x), y0 = edgeY(y);
-      ctx.fillRect(x0, y0, edgeX(x + 1) - x0, edgeY(y + 1) - y0);
+      cell(x, y);
     }
+  }
+
+  // Onion skin: the previous frame, faded, wherever this frame is still empty.
+  if (onion) {
+    ctx.globalAlpha = ONION_ALPHA;
+    for (let i = 0; i < onion.length; i++) {
+      if (!onion[i] || pixels[i]) continue;
+      ctx.fillStyle = onion[i];
+      cell(i % W, (i / W) | 0);
+    }
+    ctx.globalAlpha = 1;
   }
 
   if (state.showGrid && cw >= 6) {
@@ -127,6 +181,11 @@ function render() {
     outline(hx);
     if (state.mirror && (state.tool === "pencil" || state.tool === "eraser")) outline(W - 1 - hx);
   }
+
+  // Keep the current frame's thumbnail (and the paused preview) in step with the drawing.
+  const thumb = frameList.children[current]?.querySelector("canvas");
+  if (thumb) paintSmall(thumb, pixels);
+  if (!state.playing) paintSmall(preview, pixels);
 }
 
 let frame = 0;
@@ -137,14 +196,15 @@ function requestRender() {
 
 // ---------- Pointer drawing ----------
 function cellAt(e) {
+  const { width: W, height: H } = state.doc;
   const r = canvas.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - r.left) / r.width) * state.img.width);
-  const y = Math.floor(((e.clientY - r.top) / r.height) * state.img.height);
-  return [Math.min(Math.max(x, 0), state.img.width - 1), Math.min(Math.max(y, 0), state.img.height - 1)];
+  const x = Math.floor(((e.clientX - r.left) / r.width) * W);
+  const y = Math.floor(((e.clientY - r.top) / r.height) * H);
+  return [Math.min(Math.max(x, 0), W - 1), Math.min(Math.max(y, 0), H - 1)];
 }
 
 function updateCoords() {
-  const { width, height } = state.img;
+  const { width, height } = state.doc;
   $("#coords").textContent = state.hover
     ? `${state.hover[0] + 1}, ${state.hover[1] + 1}  ·  ${width} × ${height}`
     : `${width} × ${height}`;
@@ -159,20 +219,21 @@ canvas.addEventListener("pointerdown", (e) => {
   state.hover = [x, y];
 
   if (tool === "picker") {
-    const c = getPixel(state.img, x, y);
+    const c = getPixel(frameView(state.doc), x, y);
     if (c) { setColor(c); setTool("pencil"); } else toast("That pixel is empty");
     return;
   }
 
-  history.push(state.img);
+  history.push(state.doc);
+  const img = editFrame(state.doc);
   if (tool === "fill") {
-    if (floodFill(state.img, x, y, state.color)) { commit(); rememberColor(state.color); } else history.discard();
+    if (floodFill(img, x, y, state.color)) { commit(); rememberColor(state.color); } else history.discard();
     return;
   }
 
   const color = tool === "eraser" ? null : state.color;
-  const changed = drawLine(state.img, x, y, x, y, color, { mirror: state.mirror });
-  state.stroke = { pointerId: e.pointerId, tool, color, last: [x, y], changed };
+  const changed = drawLine(img, x, y, x, y, color, { mirror: state.mirror });
+  state.stroke = { pointerId: e.pointerId, img, color, last: [x, y], changed };
   canvas.setPointerCapture(e.pointerId);
   requestRender();
 });
@@ -194,7 +255,7 @@ canvas.addEventListener("pointermove", (e) => {
   for (const ev of samples.length ? samples : [e]) {
     const [cx, cy] = cellAt(ev);
     if (cx === s.last[0] && cy === s.last[1]) continue;
-    if (drawLine(state.img, s.last[0], s.last[1], cx, cy, s.color, { mirror: state.mirror })) s.changed = true;
+    if (drawLine(s.img, s.last[0], s.last[1], cx, cy, s.color, { mirror: state.mirror })) s.changed = true;
     s.last = [cx, cy];
   }
   state.hover = [x, y];
@@ -225,7 +286,7 @@ canvas.addEventListener("pointerleave", () => {
 });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-// Called after every change to the image.
+// Called after every change to the document.
 function commit() {
   scheduleSave();
   updateHistoryButtons();
@@ -235,19 +296,153 @@ function commit() {
 // ---------- History ----------
 function applySnapshot(snap) {
   if (!snap) return;
-  state.img = createImage(snap.width, snap.height, snap.pixels);
+  state.doc = snap;
   $("#size-select").value = String(snap.width);
   updateCoords();
+  renderFrames();
   commit();
 }
-function undo() { if (!state.stroke) applySnapshot(history.undo(state.img)); }
-function redo() { if (!state.stroke) applySnapshot(history.redo(state.img)); }
+function undo() { if (!state.stroke) applySnapshot(history.undo(state.doc)); }
+function redo() { if (!state.stroke) applySnapshot(history.redo(state.doc)); }
 function updateHistoryButtons() {
   $("#undo-btn").disabled = !history.canUndo;
   $("#redo-btn").disabled = !history.canRedo;
 }
 $("#undo-btn").addEventListener("click", undo);
 $("#redo-btn").addEventListener("click", redo);
+
+// ---------- Frames ----------
+const frameList = $("#frames");
+
+function renderFrames() {
+  const { frames, current } = state.doc;
+  frameList.replaceChildren(...frames.map((pixels, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "frame-thumb";
+    b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(i === current));
+    b.setAttribute("aria-label", `Frame ${i + 1}`);
+    const c = document.createElement("canvas");
+    paintSmall(c, pixels);
+    const n = document.createElement("span");
+    n.className = "frame-num";
+    n.textContent = i + 1;
+    b.append(c, n);
+    b.addEventListener("click", () => selectFrame(i));
+    return b;
+  }));
+  updateFrameControls();
+  frameList.children[current]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function updateFrameControls() {
+  const { frames, current } = state.doc;
+  const last = current === frames.length - 1;
+  $("#frame-label").textContent = `Frame ${current + 1} of ${frames.length}`;
+  $("#prev-frame").disabled = current === 0;
+  const next = $("#next-frame");
+  next.title = last ? "Add a new frame (→)" : "Next frame (→)";
+  next.classList.toggle("is-add", last);
+  $("#move-left").disabled = current === 0;
+  $("#move-right").disabled = last;
+}
+
+function selectFrame(i) {
+  if (state.stroke) return;
+  goToFrame(state.doc, i);
+  for (const [j, el] of [...frameList.children].entries()) el.setAttribute("aria-selected", String(j === state.doc.current));
+  frameList.children[state.doc.current]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  updateFrameControls();
+  scheduleSave();
+  requestRender();
+}
+
+// Runs a frame operation as one undoable step.
+function frameAction(fn) {
+  if (state.stroke) return;
+  history.push(state.doc);
+  if (fn() === false) { history.discard(); return; }
+  renderFrames();
+  commit();
+}
+
+function nextFrame() {
+  const { frames, current } = state.doc;
+  if (current < frames.length - 1) { selectFrame(current + 1); return; }
+  frameAction(() => {
+    if (insertFrame(state.doc)) return true;
+    toast(`That's the limit of ${MAX_FRAMES} frames`);
+    return false;
+  });
+}
+function prevFrame() { selectFrame(state.doc.current - 1); }
+
+$("#next-frame").addEventListener("click", nextFrame);
+$("#prev-frame").addEventListener("click", prevFrame);
+$("#dup-frame").addEventListener("click", () => frameAction(() => {
+  if (duplicateFrame(state.doc)) return true;
+  toast(`That's the limit of ${MAX_FRAMES} frames`);
+  return false;
+}));
+$("#move-left").addEventListener("click", () => frameAction(() => moveFrame(state.doc, -1)));
+$("#move-right").addEventListener("click", () => frameAction(() => moveFrame(state.doc, 1)));
+$("#del-frame").addEventListener("click", () => {
+  const single = state.doc.frames.length === 1;
+  if (single && isDocEmpty(state.doc)) return;
+  frameAction(() => deleteFrame(state.doc));
+  toast(single ? "Frame cleared — Undo brings it back" : "Frame deleted — Undo brings it back");
+});
+
+// ---------- Playback ----------
+const preview = $("#preview");
+let playTimer = 0;
+
+function showPlayFrame() {
+  const { frames } = state.doc;
+  state.playIndex %= frames.length;
+  paintSmall(preview, frames[state.playIndex]);
+  for (const [j, el] of [...frameList.children].entries()) el.classList.toggle("is-playing", j === state.playIndex);
+}
+
+function startTimer() {
+  clearInterval(playTimer);
+  playTimer = setInterval(() => { state.playIndex++; showPlayFrame(); }, 1000 / state.fps);
+}
+
+function setPlaying(on) {
+  state.playing = on;
+  const btn = $("#play-btn");
+  btn.textContent = on ? "⏸ Pause" : "▶ Play";
+  btn.setAttribute("aria-pressed", String(on));
+  if (on) {
+    if (state.doc.frames.length < 2) toast("Tap Next ▶ to add more frames to animate");
+    state.playIndex = 0;
+    showPlayFrame();
+    startTimer();
+  } else {
+    clearInterval(playTimer);
+    for (const el of frameList.children) el.classList.remove("is-playing");
+    requestRender();
+  }
+}
+
+$("#play-btn").addEventListener("click", () => setPlaying(!state.playing));
+preview.addEventListener("click", () => setPlaying(!state.playing));
+
+const fpsInput = $("#fps");
+function showFps() { $("#fps-out").textContent = `${state.fps} fps`; }
+fpsInput.value = String(state.fps);
+showFps();
+fpsInput.addEventListener("input", () => {
+  state.fps = clampFps(fpsInput.value);
+  showFps();
+  if (state.playing) startTimer();
+  scheduleSave();
+});
+
+$("#onion-toggle").checked = state.onion;
+$("#onion-toggle").addEventListener("change", (e) => { state.onion = e.target.checked; saveSettings(); requestRender(); });
 
 // ---------- Tools ----------
 const toolButtons = [...document.querySelectorAll("[data-tool]")];
@@ -322,15 +517,16 @@ $("#hex-input").addEventListener("blur", (e) => { e.target.value = state.color; 
 // ---------- Canvas settings ----------
 const sizeSelect = $("#size-select");
 for (const s of SIZES) sizeSelect.add(new Option(`${s} × ${s}`, String(s)));
-if (!SIZES.includes(state.img.width)) sizeSelect.add(new Option(`${state.img.width} × ${state.img.height}`, String(state.img.width)));
-sizeSelect.value = String(state.img.width);
+if (!SIZES.includes(state.doc.width)) sizeSelect.add(new Option(`${state.doc.width} × ${state.doc.height}`, String(state.doc.width)));
+sizeSelect.value = String(state.doc.width);
 sizeSelect.addEventListener("change", () => {
   const n = Number(sizeSelect.value);
-  if (n === state.img.width && n === state.img.height) return;
-  if (n < state.img.width && !isEmpty(state.img)) toast("Cropped from the top-left — Undo to restore");
-  history.push(state.img);
-  state.img = resizeImage(state.img, n, n);
+  if (n === state.doc.width && n === state.doc.height) return;
+  if (n < state.doc.width && !isDocEmpty(state.doc)) toast("Cropped from the top-left — Undo to restore");
+  history.push(state.doc);
+  state.doc = resizeDoc(state.doc, n, n);
   updateCoords();
+  renderFrames();
   commit();
 });
 
@@ -340,16 +536,17 @@ $("#mirror-toggle").checked = state.mirror;
 $("#mirror-toggle").addEventListener("change", (e) => { state.mirror = e.target.checked; saveSettings(); requestRender(); });
 
 $("#clear-btn").addEventListener("click", () => {
-  if (isEmpty(state.img)) return;
-  history.push(state.img);
-  state.img = createImage(state.img.width, state.img.height);
+  const { doc } = state;
+  if (doc.frames[doc.current].every((p) => p === null)) return;
+  history.push(doc);
+  doc.frames[doc.current] = new Array(doc.width * doc.height).fill(null);
   commit();
-  toast("Cleared — Undo brings it back");
+  toast("Frame cleared — Undo brings it back");
 });
 
-// ---------- Export ----------
+// ---------- Export (current frame as PNG; absent where downloads are blocked) ----------
 $("#export-btn")?.addEventListener("click", () => {
-  const { width: W, height: H, pixels } = state.img;
+  const { width: W, height: H, pixels } = frameView(state.doc);
   const scale = Math.max(1, Math.floor(EXPORT_TARGET_PX / Math.max(W, H)));
   const out = document.createElement("canvas");
   out.width = W * scale;
@@ -368,7 +565,7 @@ $("#export-btn")?.addEventListener("click", () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pixel-art-${W}x${H}.png`;
+    a.download = `pixel-art-${W}x${H}-frame${state.doc.current + 1}.png`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -385,10 +582,14 @@ document.addEventListener("keydown", (e) => {
   if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === "y") { e.preventDefault(); redo(); return; }
   if (mod || e.altKey) return;
+  if (e.key === "ArrowRight" || e.key === ".") { e.preventDefault(); nextFrame(); return; }
+  if (e.key === "ArrowLeft" || e.key === ",") { e.preventDefault(); prevFrame(); return; }
+  if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setPlaying(!state.playing); return; }
   const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker" };
   if (tools[k]) { setTool(tools[k]); return; }
   if (e.key === "#") { $("#grid-toggle").click(); return; }
-  if (k === "m") { $("#mirror-toggle").click(); }
+  if (k === "m") { $("#mirror-toggle").click(); return; }
+  if (k === "o") { $("#onion-toggle").click(); }
 });
 
 // ---------- Toast ----------
@@ -404,6 +605,7 @@ function toast(msg) {
 // ---------- Start ----------
 renderSwatches();
 setColor(state.color);
+renderFrames();
 updateHistoryButtons();
 updateCoords();
 new ResizeObserver(resizeCanvas).observe(canvas);

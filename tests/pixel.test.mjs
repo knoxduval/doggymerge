@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   createImage, getPixel, setPixel, linePoints, drawLine, floodFill, isEmpty,
   resizeImage, normalizeHex, createHistory, serialize, deserialize,
+  createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
+  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES,
 } from "../js/pixel/model.js";
 
 test("a new image is transparent", () => {
@@ -70,35 +72,104 @@ test("normalizeHex accepts short and unprefixed colors", () => {
   assert.equal(normalizeHex(null), null);
 });
 
-test("history undoes and redoes snapshots", () => {
-  const img = createImage(2, 2);
+test("insertFrame adds a blank frame after the current one", () => {
+  const doc = createDoc(2, 2);
+  setPixel(editFrame(doc), 0, 0, "#ff0000");
+  insertFrame(doc);
+  assert.equal(doc.frames.length, 2);
+  assert.equal(doc.current, 1);
+  assert.ok(frameView(doc).pixels.every((p) => p === null));
+  goToFrame(doc, 0);
+  insertFrame(doc);
+  assert.equal(doc.current, 1);
+  assert.equal(doc.frames.length, 3);
+});
+
+test("duplicate, move and delete frames", () => {
+  const doc = createDoc(2, 1);
+  setPixel(editFrame(doc), 0, 0, "#111111");
+  duplicateFrame(doc);
+  assert.deepEqual(doc.frames[1], doc.frames[0]);
+  assert.notEqual(doc.frames[1], doc.frames[0]);
+  setPixel(editFrame(doc), 1, 0, "#222222");
+  assert.equal(moveFrame(doc, -1), true);
+  assert.equal(doc.current, 0);
+  assert.equal(doc.frames[0][1], "#222222");
+  assert.equal(moveFrame(doc, -1), false);
+  deleteFrame(doc);
+  assert.equal(doc.frames.length, 1);
+  assert.equal(doc.frames[0][1], null);
+  deleteFrame(doc); // the last frame is cleared, not removed
+  assert.equal(doc.frames.length, 1);
+  assert.ok(isDocEmpty(doc));
+});
+
+test("insertFrame stops at the frame limit", () => {
+  const doc = createDoc(1, 1);
+  while (insertFrame(doc));
+  assert.equal(doc.frames.length, MAX_FRAMES);
+});
+
+test("resizeDoc resizes every frame", () => {
+  const doc = createDoc(4, 4);
+  insertFrame(doc);
+  setPixel(editFrame(doc), 1, 1, "#abcdef");
+  const out = resizeDoc(doc, 2, 2);
+  assert.equal(out.frames.length, 2);
+  assert.equal(out.frames[1].length, 4);
+  assert.equal(out.frames[1][3], "#abcdef");
+});
+
+test("history undoes edits without disturbing other snapshots", () => {
+  let doc = createDoc(2, 2);
   const h = createHistory();
   assert.equal(h.canUndo, false);
-  h.push(img);
-  setPixel(img, 0, 0, "#ff0000");
-  const before = h.undo(img);
-  assert.equal(before.pixels[0], null);
+  h.push(doc);
+  setPixel(editFrame(doc), 0, 0, "#ff0000");
+  h.push(doc);
+  insertFrame(doc);
+  setPixel(editFrame(doc), 1, 1, "#00ff00");
+  doc = h.undo(doc);
+  assert.equal(doc.frames.length, 1);
+  assert.equal(doc.frames[0][0], "#ff0000");
+  doc = h.undo(doc);
+  assert.equal(doc.frames[0][0], null);
   assert.equal(h.canRedo, true);
-  const after = h.redo(createImage(2, 2, before.pixels));
-  assert.equal(after.pixels[0], "#ff0000");
-  h.push(img);
+  doc = h.redo(doc);
+  doc = h.redo(doc);
+  assert.equal(doc.frames.length, 2);
+  assert.equal(doc.frames[1][3], "#00ff00");
+  h.push(doc);
   assert.equal(h.canRedo, false);
 });
 
 test("history respects its limit", () => {
-  const img = createImage(1, 1);
+  const doc = createDoc(1, 1);
   const h = createHistory(3);
-  for (let i = 0; i < 5; i++) h.push(img);
+  for (let i = 0; i < 5; i++) h.push(doc);
   let n = 0;
-  while (h.undo(img)) n++;
+  while (h.undo(doc)) n++;
   assert.equal(n, 3);
 });
 
-test("serialize round-trips and deserialize rejects junk", () => {
-  const img = createImage(3, 2);
-  setPixel(img, 2, 1, "#123456");
-  const back = deserialize(serialize(img));
-  assert.deepEqual(back, img);
+test("serialize round-trips frames compactly", () => {
+  const doc = createDoc(3, 2);
+  setPixel(editFrame(doc), 2, 1, "#123456");
+  insertFrame(doc);
+  setPixel(editFrame(doc), 0, 0, "#123456");
+  const raw = serialize(doc, { fps: 8 });
+  const back = deserialize(raw);
+  assert.deepEqual(back.doc, doc);
+  assert.equal(back.data.fps, 8);
+  assert.deepEqual(JSON.parse(raw).colors, ["#123456"]);
+});
+
+test("deserialize reads single-image saves and rejects junk", () => {
+  const v1 = JSON.stringify({ v: 1, width: 2, height: 1, pixels: ["#ABC", null] });
+  const { doc } = deserialize(v1);
+  assert.equal(doc.frames.length, 1);
+  assert.equal(doc.frames[0][0], "#aabbcc");
   assert.equal(deserialize("not json"), null);
   assert.equal(deserialize(JSON.stringify({ width: 2, height: 2, pixels: [null] })), null);
+  assert.equal(deserialize(JSON.stringify({ v: 2, width: 1, height: 1, colors: [], frames: [[0, 0]] })), null);
 });

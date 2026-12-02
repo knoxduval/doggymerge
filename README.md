@@ -20,9 +20,11 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - Pencil, eraser, paint-bucket fill and color picker, with gap-free strokes for fast mouse, finger or stylus movement.
 - 24-color palette, any custom color (color picker or hex), and your recently used colors.
 - Canvas sizes from 16×16 to 64×64, toggleable grid, and a mirror mode for symmetrical drawings.
-- Undo/redo, and your drawing autosaves in the browser.
-- **Save PNG** exports a crisp, scaled-up image (about 1024px) with a transparent background.
-- Keyboard: B pencil · E eraser · G fill · I pick · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
+- **Animation frames**: **Next ▶** moves to the next frame, or adds a new blank grid on the last one. Frames show as thumbnails you can tap, copy, reorder or delete, and the previous frame shows faintly (onion skin) so you can line up the next drawing.
+- **Playback**: a live preview loops through all frames at 1–24 frames per second.
+- Undo/redo (including frame changes), and your animation autosaves in the browser.
+- **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
+- Keyboard: B pencil · E eraser · G fill · I pick · ←/→ frames · Space play · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
 A private copy is also hosted as a claude.ai artifact. `node scripts/build-artifact.mjs` builds that version into `dist/` (without PNG export, since artifact pages block downloads).
 

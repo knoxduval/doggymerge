@@ -43,10 +43,40 @@
         <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
       </div>
       <p class="coords" id="coords" aria-live="off">&nbsp;</p>
+
+      <div class="framebar">
+        <button class="frame-nav" type="button" id="prev-frame" title="Previous frame (←)">◀<span class="nav-label"> Prev</span></button>
+        <div class="frames" id="frames" role="listbox" aria-label="Frames"></div>
+        <button class="frame-nav next" type="button" id="next-frame" title="Next frame (→)"><span class="nav-label">Next </span>▶</button>
+      </div>
+      <div class="frame-tools">
+        <span class="frame-label" id="frame-label" aria-live="polite">Frame 1 of 1</span>
+        <div class="frame-buttons">
+          <button class="chip-btn" type="button" id="move-left" title="Move frame earlier" aria-label="Move frame earlier">⇠</button>
+          <button class="chip-btn" type="button" id="move-right" title="Move frame later" aria-label="Move frame later">⇢</button>
+          <button class="chip-btn" type="button" id="dup-frame" title="Copy this frame">⧉ Copy</button>
+          <button class="chip-btn danger" type="button" id="del-frame" title="Delete this frame">🗑️ Delete</button>
+        </div>
+      </div>
     </div>
 
     <!-- Colors and settings -->
     <aside class="panel">
+      <section class="panel-block anim">
+        <h2 class="panel-title">Animation</h2>
+        <div class="anim-row">
+          <div class="preview" title="Click to play or pause"><canvas id="preview" aria-label="Animation preview" role="img"></canvas></div>
+          <div class="anim-controls">
+            <button class="btn btn-primary" type="button" id="play-btn" aria-pressed="false">▶ Play</button>
+            <label class="speed">
+              <span class="speed-head"><span>Speed</span><output id="fps-out" for="fps">6 fps</output></span>
+              <input type="range" id="fps" min="1" max="24" step="1" value="6">
+            </label>
+          </div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="onion-toggle" checked> <span>Show previous frame faintly</span></label>
+      </section>
+
       <section class="panel-block">
         <h2 class="panel-title">Color</h2>
         <div class="current-color">
@@ -73,9 +103,9 @@
 
       <section class="panel-block actions">
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
-        <button class="btn btn-ghost" type="button" id="clear-btn">🗑️ Clear</button>
+        <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: B pencil · E eraser · G fill · I pick · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: B pencil · E eraser · G fill · I pick · ← → frames · Space play · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 
