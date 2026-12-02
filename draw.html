@@ -47,7 +47,7 @@
       <div class="project-bar">
         <button class="project-name" type="button" id="project-name" title="Rename project">Untitled</button>
         <span class="save-state" id="save-state" aria-live="polite"></span>
-        <button class="live-btn" type="button" id="live-btn" title="Bring your animation to life">🌟 Live</button>
+        <button class="live-btn" type="button" id="live-btn" title="Bring your drawing to life: it moves around on its own">🌟 Live</button>
       </div>
       <div class="stage" id="stage">
         <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
@@ -171,9 +171,9 @@
       <div class="live-ground" aria-hidden="true"></div>
       <div class="live-actor" title="Tap me!">
         <span class="live-shadow" aria-hidden="true"></span>
-        <canvas class="live-sprite" role="img" aria-label="Your animation, alive"></canvas>
+        <div class="live-body"><canvas class="live-sprite" role="img" aria-label="Your drawing, alive"></canvas></div>
       </div>
-      <p class="live-hint">Tap the ground to call it over · tap it to make it jump</p>
+      <p class="live-hint">It does its own thing! Tap the ground to call it over · tap it to play</p>
     </div>
     <div class="live-bar">
       <button class="top-btn" type="button" id="live-close">✕ Close</button>

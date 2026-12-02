@@ -925,7 +925,7 @@ function openLive() {
   if (isDocEmpty(state.doc)) { toast("Draw something first, then press Live"); return; }
   if (state.playing) setPlaying(false);
   openDialog(liveDialog);
-  live.start(state.doc, { fps: state.fps, facing: settings.liveFacing === -1 ? -1 : 1 });
+  live.start(state.doc, { frame: state.doc.current, facing: settings.liveFacing === -1 ? -1 : 1 });
 }
 $("#live-btn").addEventListener("click", openLive);
 $("#live-close").addEventListener("click", () => liveDialog.close());

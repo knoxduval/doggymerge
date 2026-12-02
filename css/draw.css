@@ -405,7 +405,24 @@ main.studio {
   position: absolute; left: 0; top: 0; will-change: transform; cursor: pointer;
   --shadow: 1;
 }
-.live-sprite { position: relative; display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.live-body { position: relative; width: 100%; height: 100%; }
+.live-sprite {
+  position: relative; display: block; width: 100%; height: 100%; image-rendering: pixelated;
+  transform-origin: 50% 100%;
+}
+.live-emote {
+  position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -100%);
+  font-family: var(--font-display); font-weight: 800; line-height: 1; color: #2d2320;
+  background: #fff; border-radius: 999px; padding: 0.18em 0.42em; min-width: 1.4em; text-align: center;
+  box-shadow: 0 3px 8px rgba(0,0,0,.18);
+  animation: emote-float 1.6s ease-out forwards;
+}
+@keyframes emote-float {
+  0% { opacity: 0; transform: translate(-50%, -100%) scale(.5); }
+  15% { opacity: 1; transform: translate(-50%, -150%) scale(1.08); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-35%, -330%) scale(1); }
+}
 .live-shadow {
   position: absolute; left: 10%; right: 10%; bottom: -6px; height: 12px; border-radius: 50%;
   background: rgba(0, 0, 0, 0.22); transform: scale(var(--shadow)); opacity: var(--shadow);
