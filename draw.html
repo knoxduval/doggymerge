@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ff8a3d">
+  <meta name="description" content="Draw pixel art in your browser.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pixel Studio">
+  <title>Pixel Studio</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/draw.css">
+</head>
+<body class="draw-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-pixel" aria-hidden="true"></span>
+      <h1>Pixel Studio</h1>
+    </div>
+    <a class="tab back-link" href="./">🐶 Doggy Merge</a>
+  </header>
+
+  <main class="studio">
+    <!-- Tools -->
+    <div class="toolbar" role="toolbar" aria-label="Drawing tools">
+      <button class="tool is-active" type="button" data-tool="pencil" aria-pressed="true" title="Pencil (B)"><span aria-hidden="true">✏️</span><span class="tool-label">Pencil</span></button>
+      <button class="tool" type="button" data-tool="eraser" aria-pressed="false" title="Eraser (E)"><span aria-hidden="true">🧽</span><span class="tool-label">Eraser</span></button>
+      <button class="tool" type="button" data-tool="fill" aria-pressed="false" title="Fill (G)"><span aria-hidden="true">🪣</span><span class="tool-label">Fill</span></button>
+      <button class="tool" type="button" data-tool="picker" aria-pressed="false" title="Pick color (I)"><span aria-hidden="true">💧</span><span class="tool-label">Pick</span></button>
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      <button class="tool" type="button" id="undo-btn" title="Undo (Ctrl+Z)" disabled><span aria-hidden="true">↩️</span><span class="tool-label">Undo</span></button>
+      <button class="tool" type="button" id="redo-btn" title="Redo (Ctrl+Shift+Z)" disabled><span aria-hidden="true">↪️</span><span class="tool-label">Redo</span></button>
+    </div>
+
+    <!-- Canvas -->
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
+      </div>
+      <p class="coords" id="coords" aria-live="off">&nbsp;</p>
+    </div>
+
+    <!-- Colors and settings -->
+    <aside class="panel">
+      <section class="panel-block">
+        <h2 class="panel-title">Color</h2>
+        <div class="current-color">
+          <label class="swatch-big" title="Choose any color">
+            <input type="color" id="color-input" value="#2d2320" aria-label="Choose any color">
+            <span id="color-preview"></span>
+          </label>
+          <input type="text" id="hex-input" class="hex-input" value="#2d2320" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex color">
+        </div>
+        <div class="palette" id="palette" role="listbox" aria-label="Palette"></div>
+        <h3 class="panel-subtitle">Recent</h3>
+        <div class="palette recent" id="recent" role="listbox" aria-label="Recent colors"></div>
+      </section>
+
+      <section class="panel-block">
+        <h2 class="panel-title">Canvas</h2>
+        <label class="field">
+          <span>Size</span>
+          <select id="size-select" aria-label="Canvas size"></select>
+        </label>
+        <label class="toggle"><input type="checkbox" id="grid-toggle" checked> <span>Show grid</span></label>
+        <label class="toggle"><input type="checkbox" id="mirror-toggle"> <span>Mirror drawing ↔</span></label>
+      </section>
+
+      <section class="panel-block actions">
+        <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
+        <button class="btn btn-ghost" type="button" id="clear-btn">🗑️ Clear</button>
+      </section>
+      <p class="hint">Tip: right-click erases. Keys: B pencil · E eraser · G fill · I pick · # grid · M mirror</p>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/pixel/draw.js"></script>
+</body>
+</html>

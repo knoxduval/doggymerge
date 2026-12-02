@@ -13,6 +13,17 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - **Collection** saved in your browser (localStorage), with a detail view and a remove option.
 - **Merge your own dogs**: every saved dog appears under "Your dogs" at the top of both lists, so you can keep crossing them with breeds or with each other across generations.
 
+## Pixel Studio
+
+`draw.html` is a pixel-art editor (open **/draw.html** on the site).
+
+- Pencil, eraser, paint-bucket fill and color picker, with gap-free strokes for fast mouse, finger or stylus movement.
+- 24-color palette, any custom color (color picker or hex), and your recently used colors.
+- Canvas sizes from 16×16 to 64×64, toggleable grid, and a mirror mode for symmetrical drawings.
+- Undo/redo, and your drawing autosaves in the browser.
+- **Save PNG** exports a crisp, scaled-up image (about 1024px) with a transparent background.
+- Keyboard: B pencil · E eraser · G fill · I pick · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
+
 ## Running locally
 
 It's a static site with no build step. Serve the folder with any web server (ES modules don't load from `file://`):
@@ -58,10 +69,14 @@ js/imagegen.js        Prompt building and image-generator calls
 js/storage.js         Collection persistence
 js/mydogs.js          Turns saved dogs into mergeable "breeds"
 js/breed-photos.js    Generated: photo paths and credits for each breed
+draw.html             Pixel Studio page
+css/draw.css          Pixel Studio styles
+js/pixel/model.js     Pixel grid, fill, lines, undo history (no DOM)
+js/pixel/draw.js      Pixel Studio UI
 images/breeds/        Breed photos (120px for lists, 330px for the selected breed)
 scripts/              Photo lookup script
 CREDITS.md            Generated: photo authors and licenses
-tests/                Node tests (naming, saved dogs, image retries)
+tests/                Node tests (naming, saved dogs, image retries, pixel model)
 ```
 
 ## Deploying

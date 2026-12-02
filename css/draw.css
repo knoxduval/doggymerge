@@ -1,0 +1,146 @@
+/* Pixel Studio: builds on the shared tokens and components in styles.css. */
+
+.brand-pixel {
+  flex: none; width: 30px; height: 30px; border-radius: 6px;
+  background:
+    linear-gradient(var(--accent) 0 0) 0 0 / 50% 50% no-repeat,
+    linear-gradient(var(--accent-2) 0 0) 100% 0 / 50% 50% no-repeat,
+    linear-gradient(#2e9c83 0 0) 0 100% / 50% 50% no-repeat,
+    linear-gradient(#d45a9b 0 0) 100% 100% / 50% 50% no-repeat;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 15%, transparent);
+}
+.back-link { text-decoration: none; background: var(--surface-2); white-space: nowrap; }
+.back-link:hover { color: var(--text); }
+
+main.studio {
+  max-width: 1200px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "stage" "tools" "panel";
+}
+
+/* ---------- Tools ---------- */
+.toolbar {
+  grid-area: tools;
+  display: flex; gap: 6px; align-items: stretch; justify-content: center; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 6px;
+}
+.tool {
+  border: 0; background: transparent; border-radius: var(--radius-sm); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 52px; min-height: 52px; padding: 6px 8px; font-size: 1.3rem; line-height: 1;
+}
+.tool-label { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.tool:hover:not(:disabled) { background: var(--surface-2); }
+.tool.is-active { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.tool.is-active .tool-label { color: var(--accent-strong); }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toolbar-sep { width: 1px; background: var(--border); margin: 6px 2px; }
+
+/* ---------- Canvas ---------- */
+.stage-wrap { grid-area: stage; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.stage {
+  width: min(100%, calc(100dvh - 300px)); min-width: 240px; max-width: 100%; aspect-ratio: 1;
+  border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--shadow);
+  border: 1px solid var(--border); background: var(--surface);
+}
+.stage canvas {
+  display: block; width: 100%; height: 100%;
+  touch-action: none; cursor: crosshair; image-rendering: pixelated;
+}
+.coords { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+
+/* ---------- Panel ---------- */
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel-block {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 14px;
+}
+.panel-title {
+  font-family: var(--font-display); font-weight: 800; font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--accent-strong); margin: 0 0 10px;
+}
+.panel-subtitle { font-size: 0.75rem; font-weight: 700; color: var(--muted); margin: 12px 0 6px; }
+
+.current-color { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.swatch-big {
+  position: relative; width: 48px; height: 48px; border-radius: var(--radius-sm); flex: none; cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); overflow: hidden;
+}
+.swatch-big span { position: absolute; inset: 0; }
+.swatch-big input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.hex-input {
+  flex: 1 1 auto; min-width: 0; border: 1px solid var(--border); background: var(--surface-2);
+  border-radius: var(--radius-sm); padding: 10px 12px; font-size: 16px; font-family: ui-monospace, monospace;
+}
+.hex-input:focus, .field select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hex-input[aria-invalid="true"] { outline: 2px solid var(--danger); }
+
+.palette { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.recent:empty::before { content: "Colors you use show up here."; grid-column: 1 / -1; font-size: 0.8rem; color: var(--muted); }
+.swatch {
+  aspect-ratio: 1; border: 0; border-radius: 8px; cursor: pointer; padding: 0; min-height: 28px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+  transition: transform .08s ease;
+}
+.swatch:hover { transform: scale(1.08); }
+.swatch[aria-selected="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-weight: 700; }
+.field select {
+  border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius-sm);
+  padding: 8px 12px; font-size: 16px;
+}
+.toggle { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; font-weight: 600; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions .btn { flex: 1 1 120px; }
+.hint { margin: 0; font-size: 0.78rem; color: var(--muted); text-align: center; }
+
+.draw-page .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+/* ---------- Tablet: tools beside the canvas ---------- */
+@media (min-width: 720px) {
+  main.studio {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "tools stage" "panel panel";
+    align-items: start;
+  }
+  .toolbar { flex-direction: column; flex-wrap: nowrap; position: sticky; top: 80px; }
+  .toolbar-sep { width: auto; height: 1px; margin: 2px 6px; }
+  .stage { width: min(100%, calc(100dvh - 180px)); }
+  .panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .panel .actions, .panel .hint { grid-column: 1 / -1; }
+}
+
+/* ---------- Desktop: three columns ---------- */
+@media (min-width: 1000px) {
+  main.studio {
+    grid-template-columns: auto minmax(0, 1fr) 290px;
+    grid-template-areas: "tools stage panel";
+  }
+  .panel { display: flex; }
+  .stage { width: min(100%, calc(100dvh - 130px)); }
+}
+
+@media (min-width: 1000px) {
+  .panel { align-items: stretch; }
+}
+
+/* ---------- Phone: one compact row of tools, topbar on one line ---------- */
+@media (max-width: 719px) {
+  .toolbar { flex-wrap: nowrap; gap: 2px; padding: 4px; }
+  .tool { flex: 1 1 0; min-width: 0; padding: 6px 2px; }
+  .toolbar-sep { margin: 6px 0; }
+}
+@media (max-width: 520px) {
+  .draw-page .topbar { flex-wrap: nowrap; }
+  .draw-page .brand { width: auto; justify-content: flex-start; }
+  .draw-page .back-link { flex: none; padding: 6px 12px; }
+  .draw-page .brand h1 { font-size: 1.3rem; }
+}
