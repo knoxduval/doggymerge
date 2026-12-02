@@ -38,6 +38,10 @@
       <button class="tool" type="button" data-tool="fill" aria-pressed="false" title="Fill (G)"><span aria-hidden="true">🪣</span><span class="tool-label">Fill</span></button>
       <button class="tool" type="button" data-tool="picker" aria-pressed="false" title="Pick color (I)"><span aria-hidden="true">💧</span><span class="tool-label">Pick</span></button>
       <span class="toolbar-sep" aria-hidden="true"></span>
+      <div class="sizes" id="sizes" role="radiogroup" aria-label="Pencil size">
+        <span class="sizes-label" id="sizes-label">Size</span>
+      </div>
+      <span class="toolbar-sep" aria-hidden="true"></span>
       <button class="tool" type="button" id="undo-btn" title="Undo (Ctrl+Z)" disabled><span aria-hidden="true">↩️</span><span class="tool-label">Undo</span></button>
       <button class="tool" type="button" id="redo-btn" title="Redo (Ctrl+Shift+Z)" disabled><span aria-hidden="true">↪️</span><span class="tool-label">Redo</span></button>
     </div>
@@ -116,7 +120,7 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · ← → frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 

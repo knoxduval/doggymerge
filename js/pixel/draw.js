@@ -1,7 +1,7 @@
 // Pixel Studio UI: canvas rendering, pointer drawing, tools, colors, frames, playback,
 // autosave and export.
 import {
-  SIZES, getPixel, setPixel, drawLine, floodFill, normalizeHex,
+  SIZES, BRUSH_SIZES, brushRange, getPixel, setPixel, drawLine, floodFill, normalizeHex,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
   moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
 } from "./model.js";
@@ -38,6 +38,8 @@ const state = {
   mirror: !!settings.mirror,
   onion: settings.onion !== false,
   recent: Array.isArray(settings.recent) ? settings.recent.map(normalizeHex).filter(Boolean).slice(0, RECENT_MAX) : [],
+  // Brush thickness for each tool, remembered separately (a thin pencil and a thick eraser).
+  sizes: { pencil: validSize(settings.pencilSize), eraser: validSize(settings.eraserSize) },
   hover: null, // [x, y] under the pointer
   stroke: null, // { pointerId, img, color, last: [x, y], changed }
   playing: false,
@@ -46,6 +48,10 @@ const state = {
   dirty: saved ? saved.data.dirty !== false : false, // changes since the last save
 };
 const history = createHistory();
+
+function validSize(n) {
+  return BRUSH_SIZES.includes(n) ? n : 1;
+}
 
 function validProject(p) {
   return p && typeof p.id === "string" && typeof p.name === "string" ? { id: p.id, name: p.name } : null;
@@ -89,7 +95,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       color: state.color, showGrid: state.showGrid, mirror: state.mirror, onion: state.onion, recent: state.recent,
-      liveFacing: settings.liveFacing,
+      liveFacing: settings.liveFacing, pencilSize: state.sizes.pencil, eraserSize: state.sizes.eraser,
     }));
   } catch { /* ignore */ }
 }
@@ -196,14 +202,20 @@ function render() {
 
   if (state.hover && !state.stroke) {
     const [hx, hy] = state.hover;
-    const outline = (x) => {
-      const x0 = edgeX(x), y0 = edgeY(hy);
-      ctx.strokeRect(x0 + 1, y0 + 1, edgeX(x + 1) - x0 - 2, edgeY(hy + 1) - y0 - 2);
+    const brush = state.tool === "pencil" || state.tool === "eraser";
+    const [lo, hi] = brushRange(brush ? state.sizes[state.tool] : 1);
+    // Outline of the cells the brush would paint, clipped to the canvas.
+    const outline = (x0c, x1c) => {
+      const ax = Math.max(0, x0c), bx = Math.min(W - 1, x1c);
+      const ay = Math.max(0, hy + lo), by = Math.min(H - 1, hy + hi);
+      if (ax > bx || ay > by) return;
+      const x0 = edgeX(ax), y0 = edgeY(ay);
+      ctx.strokeRect(x0 + 1, y0 + 1, edgeX(bx + 1) - x0 - 2, edgeY(by + 1) - y0 - 2);
     };
     ctx.lineWidth = 2;
     ctx.strokeStyle = themeColor("--accent") || "#ff8a3d";
-    outline(hx);
-    if (state.mirror && (state.tool === "pencil" || state.tool === "eraser")) outline(W - 1 - hx);
+    outline(hx + lo, hx + hi);
+    if (state.mirror && brush) outline(W - 1 - (hx + hi), W - 1 - (hx + lo));
   }
 
   // Keep the current frame's thumbnail (and the paused preview) in step with the drawing.
@@ -256,8 +268,9 @@ canvas.addEventListener("pointerdown", (e) => {
   }
 
   const color = tool === "eraser" ? null : state.color;
-  const changed = drawLine(img, x, y, x, y, color, { mirror: state.mirror });
-  state.stroke = { pointerId: e.pointerId, img, color, last: [x, y], changed };
+  const size = state.sizes[tool];
+  const changed = drawLine(img, x, y, x, y, color, { mirror: state.mirror, size });
+  state.stroke = { pointerId: e.pointerId, img, color, size, last: [x, y], changed };
   canvas.setPointerCapture(e.pointerId);
   requestRender();
 });
@@ -279,7 +292,7 @@ canvas.addEventListener("pointermove", (e) => {
   for (const ev of samples.length ? samples : [e]) {
     const [cx, cy] = cellAt(ev);
     if (cx === s.last[0] && cy === s.last[1]) continue;
-    if (drawLine(s.img, s.last[0], s.last[1], cx, cy, s.color, { mirror: state.mirror })) s.changed = true;
+    if (drawLine(s.img, s.last[0], s.last[1], cx, cy, s.color, { mirror: state.mirror, size: s.size })) s.changed = true;
     s.last = [cx, cy];
   }
   state.hover = [x, y];
@@ -504,7 +517,63 @@ function setTool(tool) {
     b.setAttribute("aria-pressed", String(on));
   }
   canvas.style.cursor = tool === "picker" ? "copy" : tool === "fill" ? "cell" : "crosshair";
+  updateSizes();
   requestRender();
+}
+
+// ---------- Brush size ----------
+// The picker shows the size of the active brush (pencil or eraser). With fill or pick
+// selected, choosing a size switches back to the pencil.
+const sizeBox = $("#sizes");
+const brushTool = () => (state.tool === "eraser" ? "eraser" : "pencil");
+
+function renderSizes() {
+  for (const n of BRUSH_SIZES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "size-btn";
+    b.dataset.size = String(n);
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-label", `${n} pixel${n === 1 ? "" : "s"}`);
+    b.title = `${n} px`;
+    const dot = document.createElement("span");
+    dot.className = "size-dot";
+    dot.style.setProperty("--d", `${Math.min(22, 3 + n * 3)}px`);
+    b.append(dot);
+    b.addEventListener("click", () => setSize(n));
+    sizeBox.append(b);
+  }
+  updateSizes();
+}
+
+function updateSizes() {
+  const tool = brushTool();
+  const active = state.tool === "pencil" || state.tool === "eraser";
+  const label = tool === "eraser" ? "Eraser size" : "Pencil size";
+  $("#sizes-label").textContent = active ? (tool === "eraser" ? "Eraser" : "Pencil") : "Size";
+  sizeBox.setAttribute("aria-label", label);
+  sizeBox.classList.toggle("is-idle", !active);
+  for (const b of sizeBox.querySelectorAll(".size-btn")) {
+    const on = Number(b.dataset.size) === state.sizes[tool];
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
+function setSize(n) {
+  if (state.tool !== "pencil" && state.tool !== "eraser") setTool("pencil");
+  state.sizes[brushTool()] = validSize(n);
+  updateSizes();
+  saveSettings();
+  requestRender();
+}
+
+// Steps the active brush thinner (-1) or thicker (+1).
+function stepSize(dir) {
+  const i = BRUSH_SIZES.indexOf(state.sizes[brushTool()]);
+  const n = BRUSH_SIZES[Math.min(BRUSH_SIZES.length - 1, Math.max(0, i + dir))];
+  setSize(n);
+  toast(`${brushTool() === "eraser" ? "Eraser" : "Pencil"} size ${n}`);
 }
 for (const b of toolButtons) b.addEventListener("click", () => setTool(b.dataset.tool));
 
@@ -958,7 +1027,9 @@ document.addEventListener("keydown", (e) => {
   if (k === "m") { $("#mirror-toggle").click(); return; }
   if (k === "o") { $("#onion-toggle").click(); return; }
   if (k === "l") { sameAsLast(); return; }
-  if (k === "v") { openLive(); }
+  if (k === "v") { openLive(); return; }
+  if (e.key === "[") { stepSize(-1); return; }
+  if (e.key === "]") { stepSize(1); }
 });
 
 // ---------- Toast ----------
@@ -973,6 +1044,7 @@ function toast(msg) {
 
 // ---------- Start ----------
 renderSwatches();
+renderSizes();
 setColor(state.color);
 renderFrames();
 updateHistoryButtons();

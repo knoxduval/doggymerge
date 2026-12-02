@@ -46,13 +46,27 @@ export function linePoints(x0, y0, x1, y1) {
   return points;
 }
 
-// Draws a line of `color`, optionally mirrored across the vertical center line.
-// Returns true if anything changed.
-export function drawLine(img, x0, y0, x1, y1, color, { mirror = false } = {}) {
+export const BRUSH_SIZES = [1, 2, 3, 4, 6];
+
+// The square a brush of `size` covers around a cell: offsets lo..hi on each axis.
+// Even sizes lean toward the bottom-right, like most pixel editors.
+export function brushRange(size = 1) {
+  const lo = -Math.floor((Math.max(1, size) - 1) / 2) || 0; // || 0 avoids -0
+  return [lo, lo + Math.max(1, size) - 1];
+}
+
+// Draws a line of `color` with a square brush `size` cells wide, optionally mirrored
+// across the vertical center line. Returns true if anything changed.
+export function drawLine(img, x0, y0, x1, y1, color, { mirror = false, size = 1 } = {}) {
+  const [lo, hi] = brushRange(size);
   let changed = false;
   for (const [x, y] of linePoints(x0, y0, x1, y1)) {
-    if (setPixel(img, x, y, color)) changed = true;
-    if (mirror && setPixel(img, img.width - 1 - x, y, color)) changed = true;
+    for (let dy = lo; dy <= hi; dy++) {
+      for (let dx = lo; dx <= hi; dx++) {
+        if (setPixel(img, x + dx, y + dy, color)) changed = true;
+        if (mirror && setPixel(img, img.width - 1 - (x + dx), y + dy, color)) changed = true;
+      }
+    }
   }
   return changed;
 }

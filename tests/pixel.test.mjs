@@ -4,7 +4,7 @@ import {
   createImage, getPixel, setPixel, linePoints, drawLine, floodFill, isEmpty,
   resizeImage, normalizeHex, createHistory, serialize, deserialize,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame, copyFromPrevious, contentBounds,
+  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame, copyFromPrevious, contentBounds, brushRange, BRUSH_SIZES,
 } from "../js/pixel/model.js";
 
 test("a new image is transparent", () => {
@@ -211,4 +211,38 @@ test("contentBounds covers drawn pixels across every frame", () => {
   insertFrame(doc);
   setPixel(editFrame(doc), 5, 6, "#222222");
   assert.deepEqual(contentBounds(doc), { x: 2, y: 3, w: 4, h: 4 });
+});
+
+test("thick brushes paint a square around each point", () => {
+  assert.deepEqual(brushRange(1), [0, 0]);
+  assert.deepEqual(brushRange(2), [0, 1]);
+  assert.deepEqual(brushRange(3), [-1, 1]);
+  assert.deepEqual(brushRange(6), [-2, 3]);
+  const img = createImage(8, 8);
+  drawLine(img, 4, 4, 4, 4, "#000000", { size: 3 });
+  assert.equal(img.pixels.filter(Boolean).length, 9);
+  assert.equal(getPixel(img, 3, 3), "#000000");
+  assert.equal(getPixel(img, 5, 5), "#000000");
+  assert.equal(getPixel(img, 6, 6), null);
+  // A thick eraser clears the same square; edges are clipped, not wrapped.
+  drawLine(img, 0, 0, 0, 0, "#ff0000", { size: 4 }); // covers -1..2, clipped to 0..2
+  assert.equal(getPixel(img, 0, 2), "#ff0000");
+  assert.equal(getPixel(img, 2, 2), "#ff0000");
+  assert.equal(getPixel(img, 0, 3), null);
+  assert.equal(getPixel(img, 7, 0), null);
+  drawLine(img, 4, 4, 4, 4, null, { size: 2 });
+  assert.equal(getPixel(img, 4, 4), null);
+  assert.equal(getPixel(img, 5, 5), null);
+  assert.equal(getPixel(img, 3, 3), "#000000");
+  assert.ok(BRUSH_SIZES.includes(1));
+});
+
+test("a thick line has no gaps", () => {
+  const img = createImage(16, 16);
+  drawLine(img, 1, 1, 14, 9, "#000000", { size: 2 });
+  for (let x = 1; x <= 14; x++) {
+    let col = 0;
+    for (let y = 0; y < 16; y++) if (getPixel(img, x, y)) col++;
+    assert.ok(col >= 2, `column ${x} has ${col}`);
+  }
 });

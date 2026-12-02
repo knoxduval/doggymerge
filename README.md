@@ -18,6 +18,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 `draw.html` is a pixel-art editor (open **/draw.html** on the site).
 
 - Pencil, eraser, paint-bucket fill and color picker, with gap-free strokes for fast mouse, finger or stylus movement.
+- **Brush size**: pencil and eraser come in 1, 2, 3, 4 and 6 pixel thicknesses, each remembered separately (a thin pencil and a thick eraser). The outline on the canvas shows exactly what the brush will cover.
 - 24-color palette, any custom color (color picker or hex), and your recently used colors.
 - Canvas sizes from 16×16 to 64×64, toggleable grid, and a mirror mode for symmetrical drawings.
 - **Animation frames**: **Next ▶** moves to the next frame, or adds a new blank grid on the last one. **Same as Last** copies the previous frame onto the current one so you only redraw what moves. Frames show as thumbnails you can tap, copy, reorder or delete (tap a frame and press Backspace, or use 🗑️ Delete; both ask "Are you sure?" first), and the previous frame shows faintly (onion skin) so you can line up the next drawing.
@@ -26,7 +27,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - Undo/redo (including frame changes), and your animation autosaves in the browser.
 - **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account; elsewhere they're stored in the browser.
 - **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
-- Keyboard: B pencil · E eraser · G fill · I pick · ←/→ frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
+- Keyboard: B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · ←/→ frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
 A private copy is also hosted as a claude.ai artifact. `node scripts/build-artifact.mjs` builds that version into `dist/` (without PNG export, since artifact pages block downloads).
 

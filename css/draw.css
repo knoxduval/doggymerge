@@ -451,3 +451,29 @@ main.studio {
   .live-btn { padding: 5px 11px; font-size: 0.85rem; }
   .live-bar .top-btn, .live-mode { font-size: 0.82rem; padding: 6px 10px; }
 }
+
+/* ---------- Brush size picker (in the toolbar) ---------- */
+.sizes { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 0; }
+.sizes-label { font-size: 0.68rem; font-weight: 800; color: var(--muted); }
+.size-btn {
+  width: 40px; height: 34px; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  display: grid; place-items: center; padding: 0;
+}
+.size-btn:hover { background: var(--surface-2); }
+.size-btn[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.size-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.size-dot { width: var(--d); height: var(--d); background: var(--text); border-radius: 2px; }
+.sizes.is-idle .size-btn[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--border); background: var(--surface-2); }
+.sizes.is-idle .size-dot { opacity: 0.45; }
+
+/* Phones: tools on the first row, sizes on a second row across the full width. */
+@media (max-width: 719px) {
+  .toolbar { flex-wrap: wrap; }
+  .toolbar > .toolbar-sep:first-of-type { display: none; }
+  .sizes {
+    order: 10; width: 100%; flex-direction: row; justify-content: center; gap: 6px;
+    border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px;
+  }
+  .sizes-label { min-width: 3.6em; text-align: right; font-size: 0.75rem; }
+  .size-btn { width: 44px; height: 38px; }
+}
