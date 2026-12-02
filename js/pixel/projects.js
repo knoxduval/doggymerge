@@ -77,18 +77,42 @@ function createCloudStore(db, uid) {
 }
 
 // Resolves the best store this view can use. Never rejects.
+// People who can only view the artifact (for example, opening a shared link from outside the
+// owner's organization) can't write to its database, so their projects stay in their browser.
 export async function openProjectStore() {
   try {
     const claude = globalThis.window?.claude;
     if (claude?.use) {
       const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
       const uid = db && user ? await user.id() : null;
-      if (db && uid) return createCloudStore(db, uid);
+      const canWrite = user?.can ? await user.can("data.write") : null;
+      if (db && uid && canWrite !== false) return withLocalFallback(createCloudStore(db, uid));
     }
   } catch {
     /* fall through to the browser */
   }
   return createLocalStore();
+}
+
+// Uses the cloud store, but if the database refuses this viewer's writes, switches to the
+// browser for the rest of the visit (and retries the save there).
+function withLocalFallback(cloud) {
+  let active = cloud;
+  const local = createLocalStore();
+  return {
+    get kind() { return active.kind; },
+    list: () => active.list(),
+    remove: (id) => active.remove(id),
+    async save(project) {
+      try {
+        await active.save(project);
+      } catch (e) {
+        if (active !== cloud || e?.code !== "invalid_argument") throw e;
+        active = local;
+        await local.save(project);
+      }
+    },
+  };
 }
 
 // A short message for a failed store call.

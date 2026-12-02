@@ -1,4 +1,4 @@
-/* Pixel Studio: builds on the shared tokens and components in styles.css. */
+/* Pixel Animation Live: builds on the shared tokens and components in styles.css. */
 
 .brand-pixel {
   flex: none; width: 30px; height: 30px; border-radius: 6px;
@@ -476,4 +476,22 @@ main.studio {
   }
   .sizes-label { min-width: 3.6em; text-align: right; font-size: 0.75rem; }
   .size-btn { width: 44px; height: 38px; }
+}
+
+/* The app name never runs under the top-bar buttons: it shrinks, then shortens with "…". */
+.draw-page .brand { flex: 1 1 auto; min-width: 0; }
+.draw-page .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .back-label { display: none; }
+  .draw-page .brand h1 { font-size: 1.25rem; }
+}
+@media (max-width: 680px) {
+  .draw-page .brand h1 { font-size: 1.05rem; }
+  .top-btn { padding: 7px 10px; font-size: 0.85rem; }
+}
+@media (max-width: 580px) {
+  .draw-page .brand h1 { font-size: 0.92rem; letter-spacing: -0.02em; }
+  .draw-page .brand { gap: 6px; }
+  .top-actions { gap: 4px; }
+  .top-btn { padding: 7px 8px; }
 }

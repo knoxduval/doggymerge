@@ -13,7 +13,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - **Collection** saved in your browser (localStorage), with a detail view and a remove option.
 - **Merge your own dogs**: every saved dog appears under "Your dogs" at the top of both lists, so you can keep crossing them with breeds or with each other across generations.
 
-## Pixel Studio
+## Pixel Animation Live
 
 `draw.html` is a pixel-art editor (open **/draw.html** on the site).
 
@@ -25,7 +25,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - **Playback**: a live preview loops through all frames at 1–24 frames per second.
 - **🌟 Live**: your drawing comes to life in a little world (a night scene in dark mode) and does its own thing instead of replaying your frames. It takes the frame on screen as its pose and walks with a springy step, looks around, breathes, dances (♪), does spinning jumps and naps (Z). Tap the ground to call it over, tap it and it reacts, switch to **Stay** to keep it in one spot, or **Turn around** if it walks backwards.
 - Undo/redo (including frame changes), and your animation autosaves in the browser.
-- **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account; elsewhere they're stored in the browser.
+- **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account (people who open a shared link with view-only access save in their own browser instead); elsewhere they're stored in the browser.
 - **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
 - Keyboard: B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · ←/→ frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
@@ -76,12 +76,12 @@ js/imagegen.js        Prompt building and image-generator calls
 js/storage.js         Collection persistence
 js/mydogs.js          Turns saved dogs into mergeable "breeds"
 js/breed-photos.js    Generated: photo paths and credits for each breed
-draw.html             Pixel Studio page
-css/draw.css          Pixel Studio styles
+draw.html             Pixel Animation Live page
+css/draw.css          Pixel Animation Live styles
 js/pixel/model.js     Pixel grid, fill, lines, undo history (no DOM)
 js/pixel/projects.js  Saved projects (claude.ai database or localStorage)
 js/pixel/live.js      Live mode: the character does its own thing
-js/pixel/draw.js      Pixel Studio UI
+js/pixel/draw.js      Pixel Animation Live UI
 images/breeds/        Breed photos (120px for lists, 330px for the selected breed)
 scripts/              Photo lookup script
 CREDITS.md            Generated: photo authors and licenses

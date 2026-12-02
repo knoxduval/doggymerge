@@ -1,4 +1,4 @@
-// Pixel Studio UI: canvas rendering, pointer drawing, tools, colors, frames, playback,
+// Pixel Animation Live UI: canvas rendering, pointer drawing, tools, colors, frames, playback,
 // autosave and export.
 import {
   SIZES, BRUSH_SIZES, brushRange, getPixel, setPixel, drawLine, floodFill, normalizeHex,

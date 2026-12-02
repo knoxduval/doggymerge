@@ -1,4 +1,4 @@
-// Builds the claude.ai artifact version of Pixel Studio into dist/artifact/.
+// Builds the claude.ai artifact version of Pixel Animation Live into dist/artifact/.
 // The artifact host wraps the page in its own document skeleton and blocks downloads,
 // so this keeps only the page content and drops the PNG export and the Doggy Merge link.
 //

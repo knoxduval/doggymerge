@@ -38,3 +38,18 @@ test("without claude.ai it falls back to browser storage", async () => {
   const store = await openProjectStore();
   assert.equal(store.kind, "local");
 });
+
+test("a viewer who can't write to the database saves in the browser", async () => {
+  globalThis.localStorage = fakeStorage();
+  const db = { collection: () => ({ doc: () => ({ set: async () => { throw { code: "invalid_argument" }; } }), get: async () => ({ docs: [] }) }) };
+  globalThis.window = { claude: { use: async (n) => (n === "db" ? db : { id: async () => "u1", can: async () => null }) } };
+  const store = await openProjectStore();
+  assert.equal(store.kind, "cloud");
+  await store.save({ id: "p1", name: "Mine", updatedAt: 1, data: "{}" });
+  assert.equal(store.kind, "local");
+  assert.deepEqual((await store.list()).map((p) => p.name), ["Mine"]);
+
+  globalThis.window = { claude: { use: async (n) => (n === "db" ? db : { id: async () => "u1", can: async () => false }) } };
+  assert.equal((await openProjectStore()).kind, "local");
+  delete globalThis.window;
+});
