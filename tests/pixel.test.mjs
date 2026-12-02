@@ -4,7 +4,7 @@ import {
   createImage, getPixel, setPixel, linePoints, drawLine, floodFill, isEmpty,
   resizeImage, normalizeHex, createHistory, serialize, deserialize,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES,
+  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame,
 } from "../js/pixel/model.js";
 
 test("a new image is transparent", () => {
@@ -162,6 +162,23 @@ test("serialize round-trips frames compactly", () => {
   assert.deepEqual(back.doc, doc);
   assert.equal(back.data.fps, 8);
   assert.deepEqual(JSON.parse(raw).colors, ["#123456"]);
+  assert.equal(JSON.parse(raw).frames[0], "0*5,1");
+});
+
+test("run-length frames round-trip and reject bad input", () => {
+  const idx = [0, 0, 0, 2, 2, 1, 0, ...new Array(60).fill(7)];
+  const s = encodeFrame(idx);
+  assert.deepEqual(decodeFrame(s, idx.length), idx);
+  assert.equal(decodeFrame(s, idx.length + 1), null);
+  assert.equal(decodeFrame("0*zz", 4), null);
+  assert.equal(decodeFrame("x!", 1), null);
+  assert.ok(encodeFrame(new Array(4096).fill(0)).length < 6);
+});
+
+test("deserialize still reads v2 saves", () => {
+  const v2 = JSON.stringify({ v: 2, width: 2, height: 1, current: 0, colors: ["#ff0000"], frames: [[1, 0], [0, 1]] });
+  const { doc } = deserialize(v2);
+  assert.deepEqual(doc.frames, [["#ff0000", null], [null, "#ff0000"]]);
 });
 
 test("deserialize reads single-image saves and rejects junk", () => {

@@ -213,33 +213,65 @@ export function createHistory(limit = MAX_HISTORY) {
 }
 
 // ---------- Serialization ----------
-// v2 stores a shared color list and each frame as indices into it (0 = transparent),
-// which keeps a long animation small enough for localStorage.
+// v3 stores a shared color list and each frame as a run-length string of indices into it
+// (0 = transparent): "0*1g,3*4,0*c" means 52 empty cells, 4 of color 3, 12 empty (base 36).
+// Pixel art is mostly runs, so a long animation stays small enough for storage.
+
+export function encodeFrame(indices) {
+  const runs = [];
+  for (let i = 0; i < indices.length;) {
+    let j = i + 1;
+    while (j < indices.length && indices[j] === indices[i]) j++;
+    const v = indices[i].toString(36);
+    runs.push(j - i === 1 ? v : `${v}*${(j - i).toString(36)}`);
+    i = j;
+  }
+  return runs.join(",");
+}
+
+// Returns the index array, or null if the string is malformed or not `n` cells long.
+export function decodeFrame(str, n) {
+  if (typeof str !== "string") return null;
+  const out = [];
+  for (const run of str.split(",")) {
+    const m = /^([0-9a-z]+)(?:\*([0-9a-z]+))?$/.exec(run);
+    if (!m) return null;
+    const v = parseInt(m[1], 36);
+    const count = m[2] ? parseInt(m[2], 36) : 1;
+    if (out.length + count > n) return null;
+    for (let k = 0; k < count; k++) out.push(v);
+  }
+  return out.length === n ? out : null;
+}
+
 export function serialize(doc, extra = {}) {
   const colors = [];
   const index = new Map();
-  const frames = doc.frames.map((pixels) => pixels.map((p) => {
+  const frames = doc.frames.map((pixels) => encodeFrame(pixels.map((p) => {
     if (p === null) return 0;
     if (!index.has(p)) { colors.push(p); index.set(p, colors.length); }
     return index.get(p);
-  }));
-  return JSON.stringify({ v: 2, width: doc.width, height: doc.height, current: doc.current, colors, frames, ...extra });
+  })));
+  return JSON.stringify({ v: 3, width: doc.width, height: doc.height, current: doc.current, colors, frames, ...extra });
 }
 
 // Returns { doc, data } (data = the parsed object, for extra fields), or null.
-// Also reads v1 saves, which held a single image.
+// Also reads v2 saves (index arrays) and v1 saves (a single image).
 export function deserialize(raw) {
   try {
-    const d = JSON.parse(raw);
+    const d = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (!d || !Number.isInteger(d.width) || !Number.isInteger(d.height)) return null;
     if (d.width < 1 || d.height < 1 || d.width > 256 || d.height > 256) return null;
     const n = d.width * d.height;
     let frames;
-    if (d.v === 2) {
+    if (d.v === 2 || d.v === 3) {
       if (!Array.isArray(d.colors) || !Array.isArray(d.frames) || !d.frames.length) return null;
       const colors = d.colors.map(normalizeHex);
-      frames = d.frames.slice(0, MAX_FRAMES).map((f) =>
-        Array.isArray(f) && f.length === n ? f.map((i) => (i > 0 && colors[i - 1]) || null) : null);
+      const toPixels = (idx) => (idx ? idx.map((i) => (i > 0 && colors[i - 1]) || null) : null);
+      frames = d.frames.slice(0, MAX_FRAMES).map((f) => {
+        if (d.v === 3) return toPixels(decodeFrame(f, n));
+        return Array.isArray(f) && f.length === n ? toPixels(f) : null;
+      });
     } else {
       if (!Array.isArray(d.pixels) || d.pixels.length !== n) return null;
       frames = [d.pixels.map((p) => (p === null ? null : normalizeHex(p)))];

@@ -5,6 +5,7 @@ import {
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
   moveFrame, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
 } from "./model.js";
+import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
 
 const IMAGE_KEY = "pixelstudio.image.v1";
 const SETTINGS_KEY = "pixelstudio.settings.v1";
@@ -40,8 +41,14 @@ const state = {
   stroke: null, // { pointerId, img, color, last: [x, y], changed }
   playing: false,
   playIndex: 0,
+  project: validProject(saved?.data?.project), // { id, name } once saved, else null
+  dirty: saved ? saved.data.dirty !== false : false, // changes since the last save
 };
 const history = createHistory();
+
+function validProject(p) {
+  return p && typeof p.id === "string" && typeof p.name === "string" ? { id: p.id, name: p.name } : null;
+}
 
 function clampFps(n) {
   return Math.min(24, Math.max(1, Math.round(Number(n)) || DEFAULT_FPS));
@@ -54,13 +61,29 @@ function loadDoc() {
 function loadSettings() {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
 }
-let saveTimer;
-function scheduleSave() {
+// The working drawing is written to localStorage shortly after each change, at most a
+// second late during continuous edits, and straight away when the page is hidden or closed.
+let saveTimer = 0;
+let firstPending = 0;
+function writeDraft() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(IMAGE_KEY, serialize(state.doc, { fps: state.fps })); } catch { /* ignore */ }
-  }, 250);
+  saveTimer = 0;
+  firstPending = 0;
+  try {
+    localStorage.setItem(IMAGE_KEY, serialize(state.doc, { fps: state.fps, project: state.project, dirty: state.dirty }));
+  } catch { /* ignore */ }
 }
+function scheduleSave() {
+  const now = Date.now();
+  if (!firstPending) firstPending = now;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(writeDraft, now - firstPending > 1000 ? 0 : 250);
+}
+function flushDraft() {
+  if (saveTimer) writeDraft();
+}
+window.addEventListener("pagehide", flushDraft);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDraft(); });
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
@@ -91,8 +114,7 @@ function hexToRgb(hex) {
 }
 
 // Draws a frame at 1 canvas pixel per cell (thumbnails and the preview; CSS scales them up).
-function paintSmall(cnv, pixels) {
-  const { width: W, height: H } = state.doc;
+function paintSmall(cnv, pixels, W = state.doc.width, H = state.doc.height) {
   if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
   const c = cnv.getContext("2d");
   const data = c.createImageData(W, H);
@@ -288,6 +310,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // Called after every change to the document.
 function commit() {
+  markDirty();
   scheduleSave();
   updateHistoryButtons();
   requestRender();
@@ -438,6 +461,7 @@ fpsInput.addEventListener("input", () => {
   state.fps = clampFps(fpsInput.value);
   showFps();
   if (state.playing) startTimer();
+  markDirty();
   scheduleSave();
 });
 
@@ -574,11 +598,296 @@ $("#export-btn")?.addEventListener("click", () => {
   }, "image/png");
 });
 
+// ---------- Projects: save, favorites, new ----------
+const storeReady = openProjectStore();
+
+function markDirty() {
+  state.dirty = true;
+  updateSaveState();
+}
+
+function updateSaveState() {
+  $("#project-name").textContent = state.project?.name || "Untitled";
+  const el = $("#save-state");
+  el.textContent = !state.project ? "Not saved yet" : state.dirty ? "Unsaved changes" : "Saved ✓";
+  el.classList.toggle("is-saved", !!state.project && !state.dirty);
+}
+
+// Replaces what's on screen with another document (opened project or new blank one).
+function loadDocument(doc, { project = null, fps = state.fps } = {}) {
+  setPlaying(false);
+  state.doc = doc;
+  state.fps = clampFps(fps);
+  state.project = project;
+  state.dirty = false;
+  state.playIndex = 0;
+  history.clear();
+  fpsInput.value = String(state.fps);
+  showFps();
+  if (![...sizeSelect.options].some((o) => o.value === String(doc.width))) {
+    sizeSelect.add(new Option(`${doc.width} × ${doc.height}`, String(doc.width)));
+  }
+  sizeSelect.value = String(doc.width);
+  renderFrames();
+  updateCoords();
+  updateHistoryButtons();
+  updateSaveState();
+  scheduleSave();
+  requestRender();
+}
+
+// ----- Small dialogs (the page can't use alert/confirm/prompt) -----
+function openDialog(d) {
+  if (!d.open) d.showModal();
+}
+
+// Asks a question; resolves the chosen button's value, or null if dismissed.
+function ask(text, buttons) {
+  const d = $("#ask-dialog");
+  $("#ask-text").textContent = text;
+  return new Promise((resolve) => {
+    const done = (v) => { d.removeEventListener("close", onClose); d.close(); resolve(v); };
+    const onClose = () => done(null);
+    $("#ask-actions").replaceChildren(...buttons.map(({ label, value, kind = "ghost" }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `btn btn-${kind}`;
+      b.textContent = label;
+      b.addEventListener("click", () => done(value));
+      return b;
+    }));
+    d.addEventListener("close", onClose);
+    openDialog(d);
+    d.querySelector(".btn-primary, .btn-danger")?.focus();
+  });
+}
+
+// Asks for a project name; resolves the trimmed name, or null if cancelled.
+function askName(initial, title = "Save project") {
+  const d = $("#name-dialog");
+  const input = $("#name-input");
+  $("#name-title").textContent = title;
+  input.value = initial;
+  return new Promise((resolve) => {
+    const finish = (v) => {
+      $("#name-form").removeEventListener("submit", onSubmit);
+      $("#name-cancel").removeEventListener("click", onCancel);
+      d.removeEventListener("close", onCancel);
+      if (d.open) d.close();
+      resolve(v);
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (v) finish(v.slice(0, 40)); else input.focus();
+    };
+    const onCancel = () => finish(null);
+    $("#name-form").addEventListener("submit", onSubmit);
+    $("#name-cancel").addEventListener("click", onCancel);
+    d.addEventListener("close", onCancel);
+    openDialog(d);
+    input.focus();
+    input.select();
+  });
+}
+
+async function suggestName() {
+  try {
+    const names = new Set((await (await storeReady).list()).map((p) => p.name));
+    for (let i = 1; ; i++) {
+      const n = i === 1 ? "My pixel art" : `My pixel art ${i}`;
+      if (!names.has(n)) return n;
+    }
+  } catch {
+    return "My pixel art";
+  }
+}
+
+let saving = false;
+// Saves the current drawing as a project. Asks for a name the first time (or when renaming).
+// Resolves true once saved.
+async function saveProject({ rename = false } = {}) {
+  if (saving || state.stroke) return false;
+  let name = state.project?.name;
+  if (!state.project || rename) {
+    name = await askName(name || (await suggestName()), rename ? "Rename project" : "Save project");
+    if (!name) return false;
+  }
+  const data = serialize(state.doc, { fps: state.fps });
+  if (data.length > MAX_PROJECT_BYTES) {
+    toast("This animation is too big to save. Try fewer frames or a smaller size.");
+    return false;
+  }
+  const project = { id: state.project?.id || newProjectId(), name };
+  saving = true;
+  const btn = $("#save-btn");
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  try {
+    const store = await storeReady;
+    await store.save({ ...project, updatedAt: Date.now(), data });
+    state.project = project;
+    state.dirty = false;
+    updateSaveState();
+    scheduleSave();
+    toast(`Saved “${name}”`);
+    return true;
+  } catch (e) {
+    toast(storeErrorMessage(e));
+    return false;
+  } finally {
+    saving = false;
+    btn.disabled = false;
+    btn.textContent = "💾 Save";
+  }
+}
+
+// Before replacing the drawing: offers to save unsaved work. Resolves true to go ahead.
+async function confirmLeave() {
+  const blank = !state.project && isDocEmpty(state.doc);
+  if (!state.dirty || blank) return true;
+  const name = state.project?.name;
+  const choice = await ask(
+    name ? `Save your changes to “${name}” first?` : "Save this drawing first? Otherwise it will be lost.",
+    [
+      { label: "Cancel", value: "cancel" },
+      { label: "Don't save", value: "discard" },
+      { label: "Save", value: "save", kind: "primary" },
+    ],
+  );
+  if (choice === "save") return saveProject();
+  return choice === "discard";
+}
+
+async function newProject() {
+  if (!(await confirmLeave())) return;
+  $("#projects-dialog").close();
+  loadDocument(createDoc(state.doc.width, state.doc.height), { fps: DEFAULT_FPS });
+  toast("New project started");
+}
+
+async function openProject(p) {
+  if (state.project?.id === p.id && !state.dirty) { $("#projects-dialog").close(); return; }
+  if (!(await confirmLeave())) return;
+  const parsed = deserialize(p.data);
+  if (!parsed) { toast("That project couldn't be opened"); return; }
+  $("#projects-dialog").close();
+  loadDocument(parsed.doc, { project: { id: p.id, name: p.name }, fps: parsed.data.fps ?? DEFAULT_FPS });
+  toast(`Opened “${p.name}”`);
+}
+
+async function deleteProject(p) {
+  const choice = await ask(`Delete “${p.name}”? This can't be undone.`, [
+    { label: "Cancel", value: false },
+    { label: "Delete", value: true, kind: "danger" },
+  ]);
+  if (!choice) return;
+  try {
+    await (await storeReady).remove(p.id);
+    if (state.project?.id === p.id) {
+      state.project = null; // the drawing stays on screen, now unsaved
+      markDirty();
+      scheduleSave();
+    }
+    toast(`Deleted “${p.name}”`);
+  } catch (e) {
+    toast(storeErrorMessage(e));
+  }
+  refreshProjects();
+}
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+function projectCard(p) {
+  const parsed = deserialize(p.data);
+  const li = document.createElement("li");
+  li.className = "project-card";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "project-open";
+  open.setAttribute("aria-label", `Open ${p.name}`);
+  const thumb = document.createElement("canvas");
+  thumb.className = "project-thumb";
+  if (parsed) paintSmall(thumb, parsed.doc.frames[0], parsed.doc.width, parsed.doc.height);
+  const name = document.createElement("span");
+  name.className = "project-title";
+  name.textContent = p.name;
+  const meta = document.createElement("span");
+  meta.className = "project-meta";
+  const frames = parsed?.doc.frames.length ?? 0;
+  meta.textContent = parsed
+    ? `${parsed.doc.width}×${parsed.doc.height} · ${frames} frame${frames === 1 ? "" : "s"}`
+    : "Can't be read";
+  const when = document.createElement("span");
+  when.className = "project-meta";
+  when.textContent = p.updatedAt ? dateFmt.format(new Date(p.updatedAt)) : "";
+  open.append(thumb, name, meta, when);
+  open.addEventListener("click", () => openProject(p));
+  if (state.project?.id === p.id) {
+    li.classList.add("is-current");
+    const tag = document.createElement("span");
+    tag.className = "project-tag";
+    tag.textContent = "Open now";
+    li.append(tag);
+  }
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "project-delete";
+  del.textContent = "🗑️";
+  del.title = `Delete ${p.name}`;
+  del.setAttribute("aria-label", `Delete ${p.name}`);
+  del.addEventListener("click", () => deleteProject(p));
+  li.append(open, del);
+  return li;
+}
+
+let listToken = 0;
+async function refreshProjects() {
+  const token = ++listToken;
+  const status = $("#projects-status");
+  status.textContent = "Loading your projects…";
+  $("#projects-empty").hidden = true;
+  try {
+    const store = await storeReady;
+    $("#projects-note").textContent = store.kind === "cloud"
+      ? "Saved to your Claude account. Only you can see them."
+      : "Saved in this browser.";
+    const list = await store.list();
+    if (token !== listToken) return;
+    status.textContent = "";
+    $("#project-list").replaceChildren(...list.map(projectCard));
+    $("#projects-empty").hidden = list.length > 0;
+  } catch (e) {
+    if (token !== listToken) return;
+    status.textContent = storeErrorMessage(e);
+  }
+}
+
+$("#save-btn").addEventListener("click", () => saveProject());
+$("#project-name").addEventListener("click", () => saveProject({ rename: !!state.project }));
+$("#favorites-btn").addEventListener("click", () => {
+  if (state.playing) setPlaying(false);
+  openDialog($("#projects-dialog"));
+  refreshProjects();
+});
+$("#projects-close").addEventListener("click", () => $("#projects-dialog").close());
+$("#new-project-btn").addEventListener("click", newProject);
+// Clicking the dim backdrop closes the favorites sheet.
+$("#projects-dialog").addEventListener("click", (e) => {
+  const d = e.currentTarget;
+  if (e.target !== d) return;
+  const r = d.getBoundingClientRect();
+  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (!inside) d.close();
+});
+
 // ---------- Keyboard ----------
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, select, textarea")) return;
+  if (document.querySelector("dialog[open]")) return;
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
+  if (mod && k === "s") { e.preventDefault(); saveProject(); return; }
+  if (e.target.closest("input, select, textarea")) return;
   if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === "y") { e.preventDefault(); redo(); return; }
   if (mod || e.altKey) return;
@@ -608,6 +917,7 @@ setColor(state.color);
 renderFrames();
 updateHistoryButtons();
 updateCoords();
+updateSaveState();
 new ResizeObserver(resizeCanvas).observe(canvas);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestRender);
 new MutationObserver(requestRender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

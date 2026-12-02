@@ -22,7 +22,11 @@
       <span class="brand-pixel" aria-hidden="true"></span>
       <h1>Pixel Studio</h1>
     </div>
-    <a class="tab back-link" href="./">🐶 Doggy Merge</a>
+    <div class="top-actions">
+      <button class="top-btn primary" type="button" id="save-btn" title="Save project (Ctrl+S)">💾 Save</button>
+      <button class="top-btn" type="button" id="favorites-btn" title="Your saved projects">⭐ Favorites</button>
+      <a class="tab back-link" href="./" title="Doggy Merge">🐶<span class="back-label"> Doggy Merge</span></a>
+    </div>
   </header>
 
   <main class="studio">
@@ -39,6 +43,10 @@
 
     <!-- Canvas -->
     <div class="stage-wrap">
+      <div class="project-bar">
+        <button class="project-name" type="button" id="project-name" title="Rename project">Untitled</button>
+        <span class="save-state" id="save-state" aria-live="polite"></span>
+      </div>
       <div class="stage" id="stage">
         <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
       </div>
@@ -105,9 +113,46 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: B pencil · E eraser · G fill · I pick · ← → frames · Space play · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · Space play · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
+
+  <!-- Favorites: saved projects -->
+  <dialog class="sheet projects-sheet" id="projects-dialog" aria-labelledby="projects-title">
+    <div class="sheet-head">
+      <h2 id="projects-title">⭐ Favorites</h2>
+      <button class="icon-btn" type="button" id="projects-close" aria-label="Close">✕</button>
+    </div>
+    <button class="btn btn-primary new-project" type="button" id="new-project-btn">＋ New project</button>
+    <p class="sheet-note" id="projects-note"></p>
+    <p class="sheet-status" id="projects-status" aria-live="polite"></p>
+    <div class="projects-empty" id="projects-empty" hidden>
+      <div class="empty-icon" aria-hidden="true">🖼️</div>
+      <p>No saved projects yet. Press <strong>💾 Save</strong> to keep your drawing here.</p>
+    </div>
+    <ul class="project-grid" id="project-list"></ul>
+  </dialog>
+
+  <!-- Name a project -->
+  <dialog class="sheet small-sheet" id="name-dialog" aria-labelledby="name-title">
+    <form method="dialog" id="name-form">
+      <h2 id="name-title">Save project</h2>
+      <label class="name-field">
+        <span>Name</span>
+        <input type="text" id="name-input" maxlength="40" autocomplete="off" spellcheck="false" required>
+      </label>
+      <div class="sheet-actions">
+        <button class="btn btn-ghost" type="button" id="name-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="name-ok">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Questions (unsaved changes, delete) -->
+  <dialog class="sheet small-sheet" id="ask-dialog" aria-labelledby="ask-text">
+    <p class="ask-text" id="ask-text"></p>
+    <div class="sheet-actions" id="ask-actions"></div>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
