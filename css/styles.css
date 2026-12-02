@@ -18,8 +18,9 @@
   color-scheme: light;
 }
 
+/* Dark theme: follows the OS unless a host page forces one with data-theme. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1c1715;
     --surface: #27201d;
     --surface-2: #332925;
@@ -34,6 +35,21 @@
     --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #1c1715;
+  --surface: #27201d;
+  --surface-2: #332925;
+  --text: #f6ece6;
+  --muted: #b3a39a;
+  --border: #3e332e;
+  --accent: #ff9a55;
+  --accent-strong: #ffb27f;
+  --accent-soft: #4a3222;
+  --accent-2: #86a9f5;
+  --danger: #ff6b6b;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }

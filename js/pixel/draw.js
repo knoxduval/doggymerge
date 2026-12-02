@@ -57,6 +57,13 @@ function saveSettings() {
 }
 
 // ---------- Rendering ----------
+// A host page can force a theme with data-theme on <html>; otherwise follow the OS.
+function isDark() {
+  const forced = document.documentElement.dataset.theme;
+  if (forced === "dark" || forced === "light") return forced === "dark";
+  return matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 function themeColor(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -77,7 +84,7 @@ function render() {
   const ch = canvas.height / H;
   const edgeX = (x) => Math.round(x * cw);
   const edgeY = (y) => Math.round(y * ch);
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = isDark();
   const checker = dark ? ["#3a3330", "#2f2926"] : ["#ffffff", "#ebe4de"];
 
   for (let y = 0; y < H; y++) {
@@ -341,7 +348,7 @@ $("#clear-btn").addEventListener("click", () => {
 });
 
 // ---------- Export ----------
-$("#export-btn").addEventListener("click", () => {
+$("#export-btn")?.addEventListener("click", () => {
   const { width: W, height: H, pixels } = state.img;
   const scale = Math.max(1, Math.floor(EXPORT_TARGET_PX / Math.max(W, H)));
   const out = document.createElement("canvas");
@@ -401,4 +408,5 @@ updateHistoryButtons();
 updateCoords();
 new ResizeObserver(resizeCanvas).observe(canvas);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestRender);
+new MutationObserver(requestRender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 window.addEventListener("resize", resizeCanvas);

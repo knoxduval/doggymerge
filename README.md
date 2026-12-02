@@ -24,6 +24,8 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - **Save PNG** exports a crisp, scaled-up image (about 1024px) with a transparent background.
 - Keyboard: B pencil · E eraser · G fill · I pick · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
+A private copy is also hosted as a claude.ai artifact. `node scripts/build-artifact.mjs` builds that version into `dist/` (without PNG export, since artifact pages block downloads).
+
 ## Running locally
 
 It's a static site with no build step. Serve the folder with any web server (ES modules don't load from `file://`):
