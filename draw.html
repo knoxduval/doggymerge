@@ -115,7 +115,7 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · L same as last · Space play · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · Backspace delete frame · L same as last · Space play · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 
@@ -152,6 +152,10 @@
 
   <!-- Questions (unsaved changes, delete) -->
   <dialog class="sheet small-sheet" id="ask-dialog" aria-labelledby="ask-text">
+    <div class="ask-preview" id="ask-preview" hidden>
+      <canvas id="ask-canvas" aria-hidden="true"></canvas>
+      <span class="ask-caption" id="ask-caption"></span>
+    </div>
     <p class="ask-text" id="ask-text"></p>
     <div class="sheet-actions" id="ask-actions"></div>
   </dialog>

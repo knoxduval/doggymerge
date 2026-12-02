@@ -421,12 +421,25 @@ function sameAsLast() {
 $("#same-btn").addEventListener("click", sameAsLast);
 $("#move-left").addEventListener("click", () => frameAction(() => moveFrame(state.doc, -1)));
 $("#move-right").addEventListener("click", () => frameAction(() => moveFrame(state.doc, 1)));
-$("#del-frame").addEventListener("click", () => {
-  const single = state.doc.frames.length === 1;
-  if (single && isDocEmpty(state.doc)) return;
+// Deletes the selected frame after asking. With one frame left it is cleared instead.
+let deleting = false;
+async function confirmDeleteFrame() {
+  if (state.stroke || deleting) return;
+  const { frames, current } = state.doc;
+  const single = frames.length === 1;
+  if (single && isDocEmpty(state.doc)) { toast("This frame is already empty"); return; }
+  if (state.playing) setPlaying(false);
+  deleting = true;
+  const yes = await ask("Are you Sure You Want to delete this Frame?", [
+    { label: "No", value: false, focus: true },
+    { label: "Yes", value: true, kind: "danger" },
+  ], { preview: frames[current], caption: `Frame ${current + 1} of ${frames.length}` });
+  deleting = false;
+  if (!yes) return;
   frameAction(() => deleteFrame(state.doc));
   toast(single ? "Frame cleared — Undo brings it back" : "Frame deleted — Undo brings it back");
-});
+}
+$("#del-frame").addEventListener("click", confirmDeleteFrame);
 
 // ---------- Playback ----------
 const preview = $("#preview");
@@ -653,23 +666,31 @@ function openDialog(d) {
 }
 
 // Asks a question; resolves the chosen button's value, or null if dismissed.
-function ask(text, buttons) {
+// Optional `preview` (a frame's pixels) and `caption` show a picture of what the question is about.
+function ask(text, buttons, { preview = null, caption = "" } = {}) {
   const d = $("#ask-dialog");
   $("#ask-text").textContent = text;
+  $("#ask-preview").hidden = !preview;
+  if (preview) {
+    paintSmall($("#ask-canvas"), preview);
+    $("#ask-caption").textContent = caption;
+  }
   return new Promise((resolve) => {
     const done = (v) => { d.removeEventListener("close", onClose); d.close(); resolve(v); };
     const onClose = () => done(null);
-    $("#ask-actions").replaceChildren(...buttons.map(({ label, value, kind = "ghost" }) => {
+    let focusBtn = null;
+    $("#ask-actions").replaceChildren(...buttons.map(({ label, value, kind = "ghost", focus = false }) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `btn btn-${kind}`;
       b.textContent = label;
       b.addEventListener("click", () => done(value));
+      if (focus) focusBtn = b;
       return b;
     }));
     d.addEventListener("close", onClose);
     openDialog(d);
-    d.querySelector(".btn-primary, .btn-danger")?.focus();
+    (focusBtn || d.querySelector(".btn-primary, .btn-danger"))?.focus();
   });
 }
 
@@ -905,6 +926,7 @@ document.addEventListener("keydown", (e) => {
   if (mod || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === ".") { e.preventDefault(); nextFrame(); return; }
   if (e.key === "ArrowLeft" || e.key === ",") { e.preventDefault(); prevFrame(); return; }
+  if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); confirmDeleteFrame(); return; }
   if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setPlaying(!state.playing); return; }
   const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker" };
   if (tools[k]) { setTool(tools[k]); return; }
