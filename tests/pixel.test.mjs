@@ -4,7 +4,7 @@ import {
   createImage, getPixel, setPixel, linePoints, drawLine, floodFill, isEmpty,
   resizeImage, normalizeHex, createHistory, serialize, deserialize,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame, copyFromPrevious,
+  moveFrame, resizeDoc, isDocEmpty, MAX_FRAMES, encodeFrame, decodeFrame, copyFromPrevious, contentBounds,
 } from "../js/pixel/model.js";
 
 test("a new image is transparent", () => {
@@ -201,4 +201,14 @@ test("copyFromPrevious makes the current frame match the one before", () => {
   assert.deepEqual(doc.frames[1], ["#111111", null]);
   assert.notEqual(doc.frames[1], doc.frames[0]); // a copy, not shared
   assert.equal(copyFromPrevious(doc), false); // already the same
+});
+
+test("contentBounds covers drawn pixels across every frame", () => {
+  const doc = createDoc(8, 8);
+  assert.equal(contentBounds(doc), null);
+  setPixel(editFrame(doc), 2, 3, "#111111");
+  assert.deepEqual(contentBounds(doc), { x: 2, y: 3, w: 1, h: 1 });
+  insertFrame(doc);
+  setPixel(editFrame(doc), 5, 6, "#222222");
+  assert.deepEqual(contentBounds(doc), { x: 2, y: 3, w: 4, h: 4 });
 });

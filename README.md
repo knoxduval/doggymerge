@@ -22,10 +22,11 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - Canvas sizes from 16×16 to 64×64, toggleable grid, and a mirror mode for symmetrical drawings.
 - **Animation frames**: **Next ▶** moves to the next frame, or adds a new blank grid on the last one. **Same as Last** copies the previous frame onto the current one so you only redraw what moves. Frames show as thumbnails you can tap, copy, reorder or delete (tap a frame and press Backspace, or use 🗑️ Delete; both ask "Are you sure?" first), and the previous frame shows faintly (onion skin) so you can line up the next drawing.
 - **Playback**: a live preview loops through all frames at 1–24 frames per second.
+- **🌟 Live**: your creation comes to life in a little world (a night scene in dark mode). It plays its frames while it wanders, turns at the edges, pauses and hops on its own. Tap the ground to call it over, tap it to make it jump, switch to **Stay** to keep it in place, or **Turn around** if it walks backwards.
 - Undo/redo (including frame changes), and your animation autosaves in the browser.
 - **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account; elsewhere they're stored in the browser.
 - **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
-- Keyboard: B pencil · E eraser · G fill · I pick · ←/→ frames · Backspace delete frame · L same as last · Space play · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
+- Keyboard: B pencil · E eraser · G fill · I pick · ←/→ frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
 A private copy is also hosted as a claude.ai artifact. `node scripts/build-artifact.mjs` builds that version into `dist/` (without PNG export, since artifact pages block downloads).
 
@@ -78,6 +79,7 @@ draw.html             Pixel Studio page
 css/draw.css          Pixel Studio styles
 js/pixel/model.js     Pixel grid, fill, lines, undo history (no DOM)
 js/pixel/projects.js  Saved projects (claude.ai database or localStorage)
+js/pixel/live.js      Live mode: the character wanders on its own
 js/pixel/draw.js      Pixel Studio UI
 images/breeds/        Breed photos (120px for lists, 330px for the selected breed)
 scripts/              Photo lookup script

@@ -189,6 +189,24 @@ export function resizeDoc(doc, width, height) {
   return { width, height, frames, current: doc.current };
 }
 
+// The smallest box holding every drawn pixel across all frames: { x, y, w, h }, or null if
+// nothing is drawn. Used to crop away empty space so a character stands on the ground.
+export function contentBounds(doc) {
+  const { width: W, height: H, frames } = doc;
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (const pixels of frames) {
+    for (let i = 0; i < pixels.length; i++) {
+      if (pixels[i] === null) continue;
+      const x = i % W, y = (i - x) / W;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
 export function isDocEmpty(doc) {
   return doc.frames.every((pixels) => pixels.every((p) => p === null));
 }

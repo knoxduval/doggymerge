@@ -47,6 +47,7 @@
       <div class="project-bar">
         <button class="project-name" type="button" id="project-name" title="Rename project">Untitled</button>
         <span class="save-state" id="save-state" aria-live="polite"></span>
+        <button class="live-btn" type="button" id="live-btn" title="Bring your animation to life">🌟 Live</button>
       </div>
       <div class="stage" id="stage">
         <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
@@ -115,7 +116,7 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · Backspace delete frame · L same as last · Space play · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · G fill · I pick · ← → frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 
@@ -158,6 +159,30 @@
     </div>
     <p class="ask-text" id="ask-text"></p>
     <div class="sheet-actions" id="ask-actions"></div>
+  </dialog>
+
+  <!-- Live: the animation comes to life -->
+  <dialog class="live" id="live-dialog" aria-label="Live">
+    <div class="live-world">
+      <div class="live-sky" aria-hidden="true">
+        <span class="live-sun"></span>
+        <span class="cloud c1"></span><span class="cloud c2"></span><span class="cloud c3"></span>
+      </div>
+      <div class="live-ground" aria-hidden="true"></div>
+      <div class="live-actor" title="Tap me!">
+        <span class="live-shadow" aria-hidden="true"></span>
+        <canvas class="live-sprite" role="img" aria-label="Your animation, alive"></canvas>
+      </div>
+      <p class="live-hint">Tap the ground to call it over · tap it to make it jump</p>
+    </div>
+    <div class="live-bar">
+      <button class="top-btn" type="button" id="live-close">✕ Close</button>
+      <div class="live-modes" role="group" aria-label="What it does">
+        <button class="live-mode" type="button" data-live-mode="walk" aria-pressed="true">🚶 Wander</button>
+        <button class="live-mode" type="button" data-live-mode="stay" aria-pressed="false">📍 Stay</button>
+      </div>
+      <button class="top-btn" type="button" id="live-turn" title="Flip which way it faces when it walks">↔ Turn around</button>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

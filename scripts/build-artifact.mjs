@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist", "artifact");
-const FILES = ["css/styles.css", "css/draw.css", "js/pixel/model.js", "js/pixel/projects.js", "js/pixel/draw.js"];
+const FILES = ["css/styles.css", "css/draw.css", "js/pixel/model.js", "js/pixel/projects.js", "js/pixel/live.js", "js/pixel/draw.js"];
 
 const html = readFileSync(join(root, "draw.html"), "utf8");
 const pick = (re) => {

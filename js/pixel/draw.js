@@ -5,6 +5,7 @@ import {
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
   moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
 } from "./model.js";
+import { createLive } from "./live.js";
 import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
 
 const IMAGE_KEY = "pixelstudio.image.v1";
@@ -88,6 +89,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       color: state.color, showGrid: state.showGrid, mirror: state.mirror, onion: state.onion, recent: state.recent,
+      liveFacing: settings.liveFacing,
     }));
   } catch { /* ignore */ }
 }
@@ -914,6 +916,28 @@ $("#projects-dialog").addEventListener("click", (e) => {
   if (!inside) d.close();
 });
 
+// ---------- Live ----------
+const liveDialog = $("#live-dialog");
+const live = createLive(liveDialog);
+
+function openLive() {
+  if (state.stroke) return;
+  if (isDocEmpty(state.doc)) { toast("Draw something first, then press Live"); return; }
+  if (state.playing) setPlaying(false);
+  openDialog(liveDialog);
+  live.start(state.doc, { fps: state.fps, facing: settings.liveFacing === -1 ? -1 : 1 });
+}
+$("#live-btn").addEventListener("click", openLive);
+$("#live-close").addEventListener("click", () => liveDialog.close());
+liveDialog.addEventListener("close", () => live.stop());
+for (const b of liveDialog.querySelectorAll("[data-live-mode]")) {
+  b.addEventListener("click", () => live.setMode(b.dataset.liveMode));
+}
+$("#live-turn").addEventListener("click", () => {
+  settings.liveFacing = live.turnAround();
+  saveSettings();
+});
+
 // ---------- Keyboard ----------
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
@@ -933,7 +957,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "#") { $("#grid-toggle").click(); return; }
   if (k === "m") { $("#mirror-toggle").click(); return; }
   if (k === "o") { $("#onion-toggle").click(); return; }
-  if (k === "l") { sameAsLast(); }
+  if (k === "l") { sameAsLast(); return; }
+  if (k === "v") { openLive(); }
 });
 
 // ---------- Toast ----------
