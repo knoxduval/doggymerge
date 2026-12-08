@@ -2,7 +2,25 @@
 // string or null (transparent). Pure functions, no DOM, so it can be tested in Node.
 
 export const SIZES = [16, 24, 32, 48, 64];
+// The grid-size slider runs from MIN_SIZE to MAX_SIZE squares on each side.
+export const MIN_SIZE = 5;
+export const MAX_SIZE = 1000;
 export const MAX_HISTORY = 100;
+
+export function clampSize(n) {
+  return Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(Number(n)) || MIN_SIZE));
+}
+
+// The slider is logarithmic so small grids (where most pixel art lives) get most of its
+// travel: position 0..SLIDER_STEPS maps to MIN_SIZE..MAX_SIZE.
+export const SLIDER_STEPS = 1000;
+export function sliderToSize(pos) {
+  const t = Math.min(1, Math.max(0, pos / SLIDER_STEPS));
+  return clampSize(MIN_SIZE * (MAX_SIZE / MIN_SIZE) ** t);
+}
+export function sizeToSlider(size) {
+  return Math.round((Math.log(clampSize(size) / MIN_SIZE) / Math.log(MAX_SIZE / MIN_SIZE)) * SLIDER_STEPS);
+}
 
 export function createImage(width, height, pixels) {
   const n = width * height;
@@ -126,6 +144,16 @@ export function normalizeHex(value) {
 // history snapshot share unchanged frames instead of copying the whole animation.
 
 export const MAX_FRAMES = 120;
+// Big grids use a lot of memory per frame, so the frame limit shrinks as the grid grows:
+// a 1000 × 1000 animation can have 40 frames, anything up to about 577 × 577 the full 120.
+export const CELL_BUDGET = 40_000_000;
+export function maxFramesFor(width, height) {
+  return Math.max(1, Math.min(MAX_FRAMES, Math.floor(CELL_BUDGET / (width * height))));
+}
+// The biggest square grid that still fits `frameCount` frames.
+export function maxSizeFor(frameCount) {
+  return Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.floor(Math.sqrt(CELL_BUDGET / Math.max(1, frameCount)))));
+}
 
 export function createDoc(width, height, frames) {
   const n = width * height;
@@ -155,7 +183,7 @@ export function goToFrame(doc, i) {
 // Inserts a frame after the current one (blank, or a copy of `pixels`) and selects it.
 // Returns false at the frame limit.
 export function insertFrame(doc, pixels = null) {
-  if (doc.frames.length >= MAX_FRAMES) return false;
+  if (doc.frames.length >= maxFramesFor(doc.width, doc.height)) return false;
   const frame = pixels ? pixels.slice() : new Array(doc.width * doc.height).fill(null);
   doc.frames.splice(doc.current + 1, 0, frame);
   doc.current++;
@@ -227,6 +255,9 @@ export function isDocEmpty(doc) {
 
 // Undo/redo of document snapshots. Call push() before every change, then editFrame() or
 // replace frames, never mutate a stored frame in place.
+// Each undo step usually keeps one old frame, so on big grids fewer steps are kept
+// (20 on a 1000 × 1000 grid) to stay within HISTORY_CELLS.
+export const HISTORY_CELLS = 20_000_000;
 export function createHistory(limit = MAX_HISTORY) {
   const undoStack = [];
   const redoStack = [];
@@ -235,7 +266,8 @@ export function createHistory(limit = MAX_HISTORY) {
   return {
     push(doc) {
       undoStack.push(snap(doc));
-      if (undoStack.length > limit) undoStack.shift();
+      const cap = Math.min(limit, Math.max(5, Math.floor(HISTORY_CELLS / (doc.width * doc.height))));
+      while (undoStack.length > cap) undoStack.shift();
       redoStack.length = 0;
     },
     // Drops the last snapshot (for an action that turned out to change nothing).
@@ -288,14 +320,27 @@ export function decodeFrame(str, n) {
   return out.length === n ? out : null;
 }
 
-export function serialize(doc, extra = {}) {
-  const colors = [];
-  const index = new Map();
-  const frames = doc.frames.map((pixels) => encodeFrame(pixels.map((p) => {
-    if (p === null) return 0;
-    if (!index.has(p)) { colors.push(p); index.set(p, colors.length); }
-    return index.get(p);
-  })));
+// Optional cache from createSerializeCache(): frames are immutable once stored, so an
+// encoded frame can be reused by array identity, and autosaving a big animation only
+// re-encodes the frame that changed. The color list only grows, so old encodings stay valid.
+export function createSerializeCache() {
+  return { colors: [], index: new Map(), encoded: new WeakMap() };
+}
+
+export function serialize(doc, extra = {}, cache = createSerializeCache()) {
+  const { colors, index, encoded } = cache;
+  const frames = doc.frames.map((pixels) => {
+    let str = encoded.get(pixels);
+    if (str === undefined) {
+      str = encodeFrame(pixels.map((p) => {
+        if (p === null) return 0;
+        if (!index.has(p)) { colors.push(p); index.set(p, colors.length); }
+        return index.get(p);
+      }));
+      encoded.set(pixels, str);
+    }
+    return str;
+  });
   return JSON.stringify({ v: 3, width: doc.width, height: doc.height, current: doc.current, colors, frames, ...extra });
 }
 
@@ -305,14 +350,14 @@ export function deserialize(raw) {
   try {
     const d = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (!d || !Number.isInteger(d.width) || !Number.isInteger(d.height)) return null;
-    if (d.width < 1 || d.height < 1 || d.width > 256 || d.height > 256) return null;
+    if (d.width < 1 || d.height < 1 || d.width > MAX_SIZE || d.height > MAX_SIZE) return null;
     const n = d.width * d.height;
     let frames;
     if (d.v === 2 || d.v === 3) {
       if (!Array.isArray(d.colors) || !Array.isArray(d.frames) || !d.frames.length) return null;
       const colors = d.colors.map(normalizeHex);
       const toPixels = (idx) => (idx ? idx.map((i) => (i > 0 && colors[i - 1]) || null) : null);
-      frames = d.frames.slice(0, MAX_FRAMES).map((f) => {
+      frames = d.frames.slice(0, maxFramesFor(d.width, d.height)).map((f) => {
         if (d.v === 3) return toPixels(decodeFrame(f, n));
         return Array.isArray(f) && f.length === n ? toPixels(f) : null;
       });

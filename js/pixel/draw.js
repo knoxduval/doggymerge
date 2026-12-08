@@ -1,9 +1,10 @@
 // Pixel Animation Live UI: canvas rendering, pointer drawing, tools, colors, frames, playback,
 // autosave and export.
 import {
-  SIZES, BRUSH_SIZES, brushRange, getPixel, setPixel, drawLine, floodFill, normalizeHex,
+  BRUSH_SIZES, brushRange, getPixel, setPixel, drawLine, floodFill, normalizeHex,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize, MAX_FRAMES,
+  moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize,
+  createSerializeCache, maxFramesFor, maxSizeFor, clampSize, sliderToSize, sizeToSlider,
 } from "./model.js";
 import { createLive } from "./live.js";
 import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
@@ -72,13 +73,25 @@ function loadSettings() {
 // second late during continuous edits, and straight away when the page is hidden or closed.
 let saveTimer = 0;
 let firstPending = 0;
+const draftCache = createSerializeCache();
+let draftWarned = false;
 function writeDraft() {
   clearTimeout(saveTimer);
   saveTimer = 0;
   firstPending = 0;
+  // The frame being drawn is still changing (and the cache keys on frame identity),
+  // so check back once the stroke has finished.
+  if (state.stroke) { firstPending = Date.now(); saveTimer = setTimeout(writeDraft, 500); return; }
   try {
-    localStorage.setItem(IMAGE_KEY, serialize(state.doc, { fps: state.fps, project: state.project, dirty: state.dirty }));
-  } catch { /* ignore */ }
+    localStorage.setItem(IMAGE_KEY, serialize(state.doc, { fps: state.fps, project: state.project, dirty: state.dirty }, draftCache));
+    draftWarned = false;
+  } catch {
+    // Usually the browser's storage is full: a big, detailed grid can outgrow it.
+    if (!draftWarned && typeof toast === "function") {
+      draftWarned = true;
+      toast("This drawing is too big for the browser to keep as a draft — press Save to keep it");
+    }
+  }
 }
 function scheduleSave() {
   const now = Date.now();
@@ -121,18 +134,66 @@ function hexToRgb(hex) {
   return c;
 }
 
-// Draws a frame at 1 canvas pixel per cell (thumbnails and the preview; CSS scales them up).
-function paintSmall(cnv, pixels, W = state.doc.width, H = state.doc.height) {
+// A color as one 32-bit ImageData word (bytes R, G, B, A in memory; little-endian).
+const wordCache = new Map();
+function hexToWord(hex) {
+  let w = wordCache.get(hex);
+  if (w === undefined) {
+    const [r, g, b] = hexToRgb(hex);
+    w = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    wordCache.set(hex, w);
+  }
+  return w;
+}
+
+// Draws a frame onto `cnv` at one canvas pixel per square (transparent where empty).
+function paintFull(cnv, pixels, W, H) {
   if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
   const c = cnv.getContext("2d");
   const data = c.createImageData(W, H);
+  const out = new Uint32Array(data.data.buffer);
   for (let i = 0; i < pixels.length; i++) {
     const p = pixels[i];
-    if (!p) continue;
-    const [r, g, b] = hexToRgb(p);
-    data.data.set([r, g, b, 255], i * 4);
+    if (p) out[i] = hexToWord(p);
   }
   c.putImageData(data, 0, 0);
+  return cnv;
+}
+
+// Thumbnails are at most THUMB_MAX pixels across and cached per frame (frames are
+// immutable once stored), so the frame strip and playback stay quick on big grids.
+const THUMB_MAX = 256;
+const thumbCache = new WeakMap();
+const scratch = document.createElement("canvas");
+function thumbFor(pixels, W, H) {
+  let t = thumbCache.get(pixels);
+  if (t && t.srcW === W && t.srcH === H) return t;
+  t = document.createElement("canvas");
+  if (W <= THUMB_MAX && H <= THUMB_MAX) {
+    paintFull(t, pixels, W, H);
+  } else {
+    paintFull(scratch, pixels, W, H);
+    const k = THUMB_MAX / Math.max(W, H);
+    t.width = Math.max(1, Math.round(W * k));
+    t.height = Math.max(1, Math.round(H * k));
+    const c = t.getContext("2d");
+    c.imageSmoothingQuality = "high";
+    c.drawImage(scratch, 0, 0, t.width, t.height);
+    scratch.width = scratch.height = 1; // free the big scratch bitmap
+  }
+  t.srcW = W;
+  t.srcH = H;
+  thumbCache.set(pixels, t);
+  return t;
+}
+
+// Draws a frame small (thumbnails and the preview; CSS scales them up).
+function paintSmall(cnv, pixels, W = state.doc.width, H = state.doc.height) {
+  const t = thumbFor(pixels, W, H);
+  if (cnv.width !== t.width || cnv.height !== t.height) { cnv.width = t.width; cnv.height = t.height; }
+  const c = cnv.getContext("2d");
+  c.clearRect(0, 0, cnv.width, cnv.height);
+  c.drawImage(t, 0, 0);
 }
 
 // ---------- Main canvas ----------
@@ -146,6 +207,11 @@ function resizeCanvas() {
   render();
 }
 
+// Off-screen canvas holding the picture at one pixel per square.
+const buffer = document.createElement("canvas");
+const bctx = buffer.getContext("2d");
+let bufferData = null;
+
 function render() {
   const { width: W, height: H, frames, current } = state.doc;
   const pixels = frames[current];
@@ -155,30 +221,44 @@ function render() {
   const edgeX = (x) => Math.round(x * cw);
   const edgeY = (y) => Math.round(y * ch);
   const dark = isDark();
-  const checker = dark ? ["#3a3330", "#2f2926"] : ["#ffffff", "#ebe4de"];
-  const cell = (x, y) => {
-    const x0 = edgeX(x), y0 = edgeY(y);
-    ctx.fillRect(x0, y0, edgeX(x + 1) - x0, edgeY(y + 1) - y0);
+  const checker = (dark ? ["#3a3330", "#2f2926"] : ["#ffffff", "#ebe4de"]).map(hexToRgb);
+
+  // Build the whole picture at one pixel per square, then scale it up in one drawImage:
+  // fast even for a 1000 × 1000 grid. On big grids the checkerboard squares cover several
+  // cells so they stay about 4 screen pixels wide instead of turning into noise.
+  if (buffer.width !== W || buffer.height !== H) { buffer.width = W; buffer.height = H; bufferData = null; }
+  if (!bufferData) bufferData = bctx.createImageData(W, H);
+  const out = new Uint32Array(bufferData.data.buffer);
+  const blk = Math.max(1, Math.ceil(4 / cw));
+  const word = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  const bg = checker.map(word);
+  // Onion skin: the previous frame, faded over the checkerboard, wherever this frame is empty.
+  const faded = new Map();
+  const fade = (hex, parity) => {
+    const key = hex + parity;
+    let w = faded.get(key);
+    if (w === undefined) {
+      const c = hexToRgb(hex), b = checker[parity];
+      w = word(c.map((v, k) => Math.round(v * ONION_ALPHA + b[k] * (1 - ONION_ALPHA))));
+      faded.set(key, w);
+    }
+    return w;
   };
-
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const p = pixels[y * W + x];
-      ctx.fillStyle = p || checker[(x + y) & 1];
-      cell(x, y);
+  const colParity = new Uint8Array(W);
+  for (let x = 0; x < W; x++) colParity[x] = Math.floor(x / blk) & 1;
+  for (let y = 0, i = 0; y < H; y++) {
+    const rowParity = Math.floor(y / blk) & 1;
+    for (let x = 0; x < W; x++, i++) {
+      const p = pixels[i];
+      if (p) { out[i] = hexToWord(p); continue; }
+      const parity = rowParity ^ colParity[x];
+      const o = onion && onion[i];
+      out[i] = o ? fade(o, parity) : bg[parity];
     }
   }
-
-  // Onion skin: the previous frame, faded, wherever this frame is still empty.
-  if (onion) {
-    ctx.globalAlpha = ONION_ALPHA;
-    for (let i = 0; i < onion.length; i++) {
-      if (!onion[i] || pixels[i]) continue;
-      ctx.fillStyle = onion[i];
-      cell(i % W, (i / W) | 0);
-    }
-    ctx.globalAlpha = 1;
-  }
+  bctx.putImageData(bufferData, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height);
 
   if (state.showGrid && cw >= 6) {
     ctx.strokeStyle = dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)";
@@ -219,6 +299,9 @@ function render() {
   }
 
   // Keep the current frame's thumbnail (and the paused preview) in step with the drawing.
+  // On big grids that waits for the end of a stroke, so drawing stays smooth.
+  if (state.stroke && W * H > 65536) return;
+  thumbCache.delete(pixels);
   const thumb = frameList.children[current]?.querySelector("canvas");
   if (thumb) paintSmall(thumb, pixels);
   if (!state.playing) paintSmall(preview, pixels);
@@ -335,7 +418,7 @@ function commit() {
 function applySnapshot(snap) {
   if (!snap) return;
   state.doc = snap;
-  $("#size-select").value = String(snap.width);
+  showSize(snap.width);
   updateCoords();
   renderFrames();
   commit();
@@ -411,9 +494,15 @@ function nextFrame() {
   if (current < frames.length - 1) { selectFrame(current + 1); return; }
   frameAction(() => {
     if (insertFrame(state.doc)) return true;
-    toast(`That's the limit of ${MAX_FRAMES} frames`);
+    frameLimitToast();
     return false;
   });
+}
+function frameLimitToast() {
+  const { width: W, height: H } = state.doc;
+  const n = maxFramesFor(W, H);
+  toast(n < 120 ? `A ${W} × ${H} grid can have up to ${n} frames — a smaller grid can have more`
+    : `That's the limit of ${n} frames`);
 }
 function prevFrame() { selectFrame(state.doc.current - 1); }
 
@@ -421,7 +510,7 @@ $("#next-frame").addEventListener("click", nextFrame);
 $("#prev-frame").addEventListener("click", prevFrame);
 $("#dup-frame").addEventListener("click", () => frameAction(() => {
   if (duplicateFrame(state.doc)) return true;
-  toast(`That's the limit of ${MAX_FRAMES} frames`);
+  frameLimitToast();
   return false;
 }));
 function sameAsLast() {
@@ -634,20 +723,76 @@ $("#hex-input").addEventListener("input", (e) => {
 $("#hex-input").addEventListener("blur", (e) => { e.target.value = state.color; e.target.removeAttribute("aria-invalid"); });
 
 // ---------- Canvas settings ----------
-const sizeSelect = $("#size-select");
-for (const s of SIZES) sizeSelect.add(new Option(`${s} × ${s}`, String(s)));
-if (!SIZES.includes(state.doc.width)) sizeSelect.add(new Option(`${state.doc.width} × ${state.doc.height}`, String(state.doc.width)));
-sizeSelect.value = String(state.doc.width);
-sizeSelect.addEventListener("change", () => {
-  const n = Number(sizeSelect.value);
+// Grid size: a slider from 5 × 5 to 1000 × 1000, plus a box to type an exact number.
+// While dragging, every size is made from the grid as it was when the drag started, so
+// going smaller and back again doesn't lose the drawing; letting go makes it one undo step.
+const sizeRange = $("#size-range");
+const sizeInput = $("#size-input");
+let resizeBase = null; // the document before this drag
+let pendingSize = 0;
+let sizeRaf = 0;
+let limitWarned = false;
+
+function showSize(n) {
+  sizeRange.value = String(sizeToSlider(n));
+  sizeRange.setAttribute("aria-valuetext", `${n} by ${n} squares`);
+  sizeInput.value = String(n);
+  $("#size-y").textContent = String(n);
+}
+
+function previewSize(n) {
+  if (state.stroke) return;
+  if (!resizeBase) { resizeBase = state.doc; limitWarned = false; }
+  const limit = maxSizeFor(resizeBase.frames.length);
+  if (n > limit) {
+    n = limit;
+    if (!limitWarned) {
+      limitWarned = true;
+      toast(`With ${resizeBase.frames.length} frames, the biggest grid is ${limit} × ${limit}`);
+    }
+  }
+  sizeInput.value = String(n);
+  $("#size-y").textContent = String(n);
   if (n === state.doc.width && n === state.doc.height) return;
-  if (n < state.doc.width && !isDocEmpty(state.doc)) toast("Cropped from the top-left — Undo to restore");
-  history.push(state.doc);
-  state.doc = resizeDoc(state.doc, n, n);
+  state.doc = n === resizeBase.width && n === resizeBase.height ? resizeBase : resizeDoc(resizeBase, n, n);
   updateCoords();
+  requestRender();
+}
+
+function commitSize() {
+  cancelAnimationFrame(sizeRaf);
+  sizeRaf = 0;
+  if (pendingSize) { previewSize(pendingSize); pendingSize = 0; }
+  const base = resizeBase;
+  resizeBase = null;
+  if (!base) return;
+  showSize(state.doc.width);
+  if (state.doc === base) return;
+  history.push(base);
+  if (state.doc.width < base.width && !isDocEmpty(base)) toast("Cropped from the top-left — Undo to restore");
   renderFrames();
   commit();
+}
+
+showSize(state.doc.width);
+sizeRange.addEventListener("input", () => {
+  pendingSize = sliderToSize(Number(sizeRange.value));
+  sizeInput.value = String(pendingSize);
+  if (!sizeRaf) {
+    sizeRaf = requestAnimationFrame(() => {
+      sizeRaf = 0;
+      if (pendingSize) { previewSize(pendingSize); pendingSize = 0; }
+    });
+  }
 });
+sizeRange.addEventListener("change", commitSize);
+sizeInput.addEventListener("change", () => {
+  if (state.stroke) { showSize(state.doc.width); return; }
+  pendingSize = 0;
+  previewSize(clampSize(sizeInput.value));
+  commitSize();
+});
+sizeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sizeInput.blur(); });
 
 $("#grid-toggle").checked = state.showGrid;
 $("#grid-toggle").addEventListener("change", (e) => { state.showGrid = e.target.checked; saveSettings(); requestRender(); });
@@ -671,14 +816,8 @@ $("#export-btn")?.addEventListener("click", () => {
   out.width = W * scale;
   out.height = H * scale;
   const octx = out.getContext("2d");
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const p = pixels[y * W + x];
-      if (!p) continue;
-      octx.fillStyle = p;
-      octx.fillRect(x * scale, y * scale, scale, scale);
-    }
-  }
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(paintFull(document.createElement("canvas"), pixels, W, H), 0, 0, out.width, out.height);
   out.toBlob((blob) => {
     if (!blob) { toast("Couldn't create the image"); return; }
     const url = URL.createObjectURL(blob);
@@ -719,10 +858,7 @@ function loadDocument(doc, { project = null, fps = state.fps } = {}) {
   history.clear();
   fpsInput.value = String(state.fps);
   showFps();
-  if (![...sizeSelect.options].some((o) => o.value === String(doc.width))) {
-    sizeSelect.add(new Option(`${doc.width} × ${doc.height}`, String(doc.width)));
-  }
-  sizeSelect.value = String(doc.width);
+  showSize(doc.width);
   renderFrames();
   updateCoords();
   updateHistoryButtons();

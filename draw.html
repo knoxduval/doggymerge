@@ -108,10 +108,17 @@
 
       <section class="panel-block">
         <h2 class="panel-title">Canvas</h2>
-        <label class="field">
-          <span>Size</span>
-          <select id="size-select" aria-label="Canvas size"></select>
-        </label>
+        <div class="grid-size">
+          <div class="grid-size-head">
+            <label for="size-range">Grid size</label>
+            <span class="grid-size-value">
+              <input type="number" id="size-input" min="5" max="1000" step="1" inputmode="numeric" aria-label="Squares on each side (5 to 1000)">
+              <span aria-hidden="true">× <span id="size-y">32</span></span>
+            </span>
+          </div>
+          <input type="range" id="size-range" min="0" max="1000" step="1">
+          <div class="grid-size-scale" aria-hidden="true"><span>5 × 5</span><span>1000 × 1000</span></div>
+        </div>
         <label class="toggle"><input type="checkbox" id="grid-toggle" checked> <span>Show grid</span></label>
         <label class="toggle"><input type="checkbox" id="mirror-toggle"> <span>Mirror drawing ↔</span></label>
       </section>

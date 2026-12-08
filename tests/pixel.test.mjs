@@ -246,3 +246,53 @@ test("a thick line has no gaps", () => {
     assert.ok(col >= 2, `column ${x} has ${col}`);
   }
 });
+
+test("grid size slider maps 5..1000 logarithmically and round-trips", async () => {
+  const { sliderToSize, sizeToSlider, clampSize, SLIDER_STEPS, MIN_SIZE, MAX_SIZE } = await import("../js/pixel/model.js");
+  assert.equal(sliderToSize(0), MIN_SIZE);
+  assert.equal(sliderToSize(SLIDER_STEPS), MAX_SIZE);
+  assert.equal(clampSize(2), 5);
+  assert.equal(clampSize(5000), 1000);
+  assert.equal(clampSize("abc"), 5);
+  for (const n of [5, 16, 32, 64, 100, 1000]) assert.equal(sliderToSize(sizeToSlider(n)), n);
+  // Near the top one slider step spans a few sizes (the number box gives exact ones).
+  assert.ok(Math.abs(sliderToSize(sizeToSlider(333)) - 333) <= 2);
+  assert.ok(sliderToSize(SLIDER_STEPS / 2) < 100, "small grids get most of the slider");
+});
+
+test("bigger grids allow fewer frames", async () => {
+  const { maxFramesFor, maxSizeFor, MAX_FRAMES } = await import("../js/pixel/model.js");
+  assert.equal(maxFramesFor(32, 32), MAX_FRAMES);
+  assert.equal(maxFramesFor(1000, 1000), 40);
+  assert.equal(maxSizeFor(1), 1000);
+  assert.ok(maxFramesFor(maxSizeFor(120), maxSizeFor(120)) >= 120);
+  const doc = createDoc(1000, 1000);
+  for (let i = 0; i < 50; i++) insertFrame(doc);
+  assert.equal(doc.frames.length, 40);
+});
+
+test("1000 × 1000 documents serialize and load, reusing cached frame encodings", async () => {
+  const { createSerializeCache } = await import("../js/pixel/model.js");
+  const doc = createDoc(1000, 1000);
+  editFrame(doc);
+  doc.frames[0][123456] = "#ff0000";
+  const cache = createSerializeCache();
+  const a = serialize(doc, {}, cache);
+  insertFrame(doc);
+  const b = serialize(doc, {}, cache);
+  const back = deserialize(b).doc;
+  assert.equal(back.width, 1000);
+  assert.equal(back.frames.length, 2);
+  assert.equal(back.frames[0][123456], "#ff0000");
+  assert.ok(a.length < 200);
+  assert.equal(deserialize(serialize(doc)).doc.frames[0][123456], "#ff0000");
+});
+
+test("history keeps fewer steps on big grids", () => {
+  const h = createHistory();
+  const doc = createDoc(1000, 1000);
+  for (let i = 0; i < 40; i++) h.push(doc);
+  let n = 0;
+  while (h.undo(doc)) n++;
+  assert.equal(n, 20);
+});

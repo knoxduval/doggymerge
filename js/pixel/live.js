@@ -51,7 +51,8 @@ export function createLive(root) {
     const W = world.clientWidth;
     const groundTop = world.clientHeight * 0.78;
     const fit = Math.min((groundTop * 0.42) / s.box.h, (W * 0.36) / s.box.w);
-    s.scale = Math.max(1, Math.min(MAX_SCALE, Math.floor(fit)));
+    // Whole-number zoom keeps pixels crisp; a drawing too big for the world shrinks instead.
+    s.scale = fit >= 1 ? Math.min(MAX_SCALE, Math.floor(fit)) : fit;
     s.aw = s.box.w * s.scale;
     s.ah = s.box.h * s.scale;
     s.W = W;

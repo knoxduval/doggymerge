@@ -162,6 +162,16 @@ main.studio {
   border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius-sm);
   padding: 8px 12px; font-size: 16px;
 }
+.grid-size { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.grid-size-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.grid-size-value { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; }
+.grid-size-value input {
+  width: 4.6em; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  border-radius: var(--radius-sm); padding: 6px 8px; font: inherit; font-size: 16px; text-align: right;
+}
+.grid-size-value input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.grid-size input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; min-height: 28px; }
+.grid-size-scale { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
 .toggle { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; font-weight: 600; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
 
