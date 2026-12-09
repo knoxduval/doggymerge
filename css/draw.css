@@ -57,7 +57,25 @@ main.studio {
   display: block; width: 100%; height: 100%;
   touch-action: none; cursor: crosshair; image-rendering: pixelated;
 }
-.coords { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.stage { position: relative; }
+.stage canvas.is-panning { cursor: grabbing !important; }
+.minimap {
+  position: absolute; right: 8px; bottom: 8px; width: 22% !important; height: auto !important; aspect-ratio: 1;
+  max-width: 120px; min-width: 64px; border-radius: 6px; pointer-events: none; image-rendering: pixelated;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); border: 2px solid var(--surface); opacity: .92;
+}
+.minimap[hidden] { display: none; }
+.view-bar { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.zoom { display: inline-flex; align-items: center; gap: 4px; }
+.zoom-btn {
+  border: 0; background: var(--surface-2); color: var(--text); border-radius: var(--radius-sm); cursor: pointer;
+  min-width: 36px; height: 36px; padding: 0 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; line-height: 1;
+}
+.zoom-btn.zoom-level { font-size: 0.85rem; min-width: 62px; font-variant-numeric: tabular-nums; }
+.zoom-btn:hover:not(:disabled) { background: var(--accent-soft); }
+.zoom-btn:disabled { opacity: .4; cursor: default; }
+.zoom-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.coords { margin: 0; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; text-align: right; }
 
 /* ---------- Frames ---------- */
 .framebar {

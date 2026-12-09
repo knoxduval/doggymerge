@@ -204,6 +204,9 @@ function resizeCanvas() {
     canvas.width = size;
     canvas.height = size;
   }
+  syncView();
+  clampView(); // how far you can zoom depends on the canvas size
+  updateZoomUi();
   render();
 }
 
@@ -216,10 +219,12 @@ function render() {
   const { width: W, height: H, frames, current } = state.doc;
   const pixels = frames[current];
   const onion = state.onion && current > 0 ? frames[current - 1] : null;
-  const cw = canvas.width / W;
-  const ch = canvas.height / H;
-  const edgeX = (x) => Math.round(x * cw);
-  const edgeY = (y) => Math.round(y * ch);
+  syncView();
+  // Device pixels per square, and where a square edge lands on screen with the zoom and pan.
+  const cw = (canvas.width * view.zoom) / W;
+  const ch = (canvas.height * view.zoom) / H;
+  const edgeX = (x) => Math.round((x - view.x) * cw);
+  const edgeY = (y) => Math.round((y - view.y) * ch);
   const dark = isDark();
   const checker = (dark ? ["#3a3330", "#2f2926"] : ["#ffffff", "#ebe4de"]).map(hexToRgb);
 
@@ -257,15 +262,19 @@ function render() {
     }
   }
   bctx.putImageData(bufferData, 0, 0);
+  // Only the visible squares are scaled up, from whole-square edges so they line up with the grid.
+  const sx = Math.max(0, Math.floor(view.x)), sy = Math.max(0, Math.floor(view.y));
+  const ex = Math.min(W, Math.ceil(view.x + W / view.zoom)), ey = Math.min(H, Math.ceil(view.y + H / view.zoom));
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(buffer, sx, sy, ex - sx, ey - sy, edgeX(sx), edgeY(sy), edgeX(ex) - edgeX(sx), edgeY(ey) - edgeY(sy));
 
   if (state.showGrid && cw >= 6) {
     ctx.strokeStyle = dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 1; x < W; x++) { const px = edgeX(x) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); }
-    for (let y = 1; y < H; y++) { const py = edgeY(y) + 0.5; ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); }
+    for (let x = Math.max(1, sx); x <= Math.min(W - 1, ex); x++) { const px = edgeX(x) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); }
+    for (let y = Math.max(1, sy); y <= Math.min(H - 1, ey); y++) { const py = edgeY(y) + 0.5; ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); }
     ctx.stroke();
   }
 
@@ -274,7 +283,7 @@ function render() {
     ctx.lineWidth = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5));
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    const mid = Math.round(canvas.width / 2);
+    const mid = edgeX(W / 2);
     ctx.moveTo(mid, 0); ctx.lineTo(mid, canvas.height);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -300,12 +309,35 @@ function render() {
 
   // Keep the current frame's thumbnail (and the paused preview) in step with the drawing.
   // On big grids that waits for the end of a stroke, so drawing stays smooth.
-  if (state.stroke && W * H > 65536) return;
-  thumbCache.delete(pixels);
+  const live = !(state.stroke && W * H > 65536);
+  if (live && frameDirty) { thumbCache.delete(pixels); frameDirty = false; }
+  drawMinimap(pixels, W, H, dark);
+  if (!live) return;
   const thumb = frameList.children[current]?.querySelector("canvas");
   if (thumb) paintSmall(thumb, pixels);
   if (!state.playing) paintSmall(preview, pixels);
 }
+
+// While zoomed in, a small map in the corner shows the whole frame and the part on screen.
+const minimap = $("#minimap");
+function drawMinimap(pixels, W, H, dark) {
+  const zoomed = view.zoom > 1.001;
+  minimap.hidden = !zoomed;
+  if (!zoomed) return;
+  const size = Math.max(1, Math.round((minimap.clientWidth || 96) * (window.devicePixelRatio || 1)));
+  if (minimap.width !== size) { minimap.width = size; minimap.height = size; }
+  const m = minimap.getContext("2d");
+  m.imageSmoothingEnabled = false;
+  m.fillStyle = dark ? "#2f2926" : "#f6f1ec";
+  m.fillRect(0, 0, size, size);
+  m.drawImage(thumbFor(pixels, W, H), 0, 0, size, size);
+  const k = size / W;
+  const lw = Math.max(2, Math.round(size / 48));
+  m.lineWidth = lw;
+  m.strokeStyle = themeColor("--accent") || "#ff8a3d";
+  m.strokeRect(view.x * k + lw / 2, view.y * k + lw / 2, Math.max(lw, (W / view.zoom) * k - lw), Math.max(lw, (H / view.zoom) * (size / H) - lw));
+}
+let frameDirty = true; // the current frame changed since its thumbnail was drawn
 
 let frame = 0;
 function requestRender() {
@@ -313,13 +345,94 @@ function requestRender() {
   frame = requestAnimationFrame(() => { frame = 0; render(); });
 }
 
+// ---------- Zoom & pan ----------
+// view.zoom is 1 when the whole grid fits; view.x / view.y is the top-left visible square
+// (fractional). Buttons, + / - / 0 keys, Ctrl + scroll (or a trackpad pinch), two-finger
+// pinch on touch screens, and the Move tool / middle mouse button for panning.
+const view = { zoom: 1, x: 0, y: 0, w: 0, h: 0 };
+const ZOOM_STEP = 1.5;
+const MAX_SQUARE_PX = 64; // zooming stops when a square is this many CSS pixels wide
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function maxZoom() {
+  const css = canvas.clientWidth || 300;
+  return Math.max(1, (Math.max(state.doc.width, state.doc.height) * MAX_SQUARE_PX) / css);
+}
+// A different grid size starts again with the whole grid in view.
+function syncView() {
+  const { width: W, height: H } = state.doc;
+  if (view.w === W && view.h === H) return;
+  view.w = W; view.h = H; view.zoom = 1; view.x = 0; view.y = 0;
+  updateZoomUi();
+}
+function clampView() {
+  const { width: W, height: H } = state.doc;
+  view.zoom = clamp(view.zoom, 1, maxZoom());
+  if (view.zoom < 1.001) view.zoom = 1;
+  view.x = clamp(view.x, 0, W - W / view.zoom);
+  view.y = clamp(view.y, 0, H - H / view.zoom);
+}
+// Where a screen point falls on the grid, in fractional squares, plus its fraction of the canvas.
+function gridPoint(clientX, clientY) {
+  const { width: W, height: H } = state.doc;
+  const r = canvas.getBoundingClientRect();
+  const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;
+  return { fx, fy, x: view.x + (fx * W) / view.zoom, y: view.y + (fy * H) / view.zoom };
+}
+// Zooms to `z` keeping the grid point under (clientX, clientY) still; the centre if omitted.
+function setZoom(z, clientX, clientY) {
+  syncView();
+  const { width: W, height: H } = state.doc;
+  const r = canvas.getBoundingClientRect();
+  const p = gridPoint(clientX ?? r.left + r.width / 2, clientY ?? r.top + r.height / 2);
+  view.zoom = clamp(z, 1, maxZoom());
+  view.x = p.x - (p.fx * W) / view.zoom;
+  view.y = p.y - (p.fy * H) / view.zoom;
+  clampView();
+  updateZoomUi();
+  requestRender();
+}
+function zoomIn() { setZoom(view.zoom * ZOOM_STEP); }
+function zoomOut() { setZoom(view.zoom / ZOOM_STEP); }
+function fitView() { setZoom(1); }
+function panBy(dxPx, dyPx) {
+  const { width: W, height: H } = state.doc;
+  const r = canvas.getBoundingClientRect();
+  view.x += (dxPx / r.width) * (W / view.zoom);
+  view.y += (dyPx / r.height) * (H / view.zoom);
+  clampView();
+  requestRender();
+}
+function updateZoomUi() {
+  const max = maxZoom();
+  $("#zoom-level").textContent = `${Math.round(view.zoom * 100)}%`;
+  $("#zoom-in").disabled = view.zoom >= max - 0.001;
+  $("#zoom-out").disabled = view.zoom <= 1;
+  $("#zoom-level").disabled = view.zoom <= 1;
+  canvas.classList.toggle("is-zoomed", view.zoom > 1);
+}
+$("#zoom-in").addEventListener("click", zoomIn);
+$("#zoom-out").addEventListener("click", zoomOut);
+$("#zoom-level").addEventListener("click", fitView);
+
+canvas.addEventListener("wheel", (e) => {
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
+  const dx = e.deltaX * unit, dy = e.deltaY * unit;
+  if (e.ctrlKey || e.metaKey) { // Ctrl + scroll, or a trackpad pinch
+    e.preventDefault();
+    setZoom(view.zoom * Math.exp(-dy * 0.0025), e.clientX, e.clientY);
+    return;
+  }
+  if (view.zoom <= 1) return; // let the page scroll
+  e.preventDefault();
+  panBy(e.shiftKey ? dy : dx, e.shiftKey ? 0 : dy);
+}, { passive: false });
+
 // ---------- Pointer drawing ----------
 function cellAt(e) {
   const { width: W, height: H } = state.doc;
-  const r = canvas.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - r.left) / r.width) * W);
-  const y = Math.floor(((e.clientY - r.top) / r.height) * H);
-  return [Math.min(Math.max(x, 0), W - 1), Math.min(Math.max(y, 0), H - 1)];
+  const p = gridPoint(e.clientX, e.clientY);
+  return [clamp(Math.floor(p.x), 0, W - 1), clamp(Math.floor(p.y), 0, H - 1)];
 }
 
 function updateCoords() {
@@ -329,36 +442,112 @@ function updateCoords() {
     : `${width} × ${height}`;
 }
 
-canvas.addEventListener("pointerdown", (e) => {
-  if (state.stroke) return; // ignore a second finger mid-stroke
-  if (e.button !== 0 && e.button !== 2) return;
-  e.preventDefault();
-  const [x, y] = cellAt(e);
-  const tool = e.button === 2 ? "eraser" : state.tool;
-  state.hover = [x, y];
+const touches = new Map(); // pointerId → { x, y } for each finger on the canvas
+let pinch = null; // { d0, z0, ax, ay } while two fingers zoom and pan
+let gestureLock = false; // after a pinch, fingers do nothing until they have all lifted
+let pan = null; // { pointerId, x, y } while dragging the view
+let pendingTap = null; // on touch, fill and pick wait for the finger to lift: it may become a pinch
 
+// Undoes the stroke in progress (a second finger means the first one was starting a pinch).
+function cancelStroke() {
+  const s = state.stroke;
+  if (!s) return;
+  state.doc.frames[s.frameIndex] = s.before;
+  history.discard();
+  state.stroke = null;
+  frameDirty = true;
+}
+
+function pinchCenter() {
+  const [a, b] = [...touches.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+function startPinch() {
+  cancelStroke();
+  pendingTap = null;
+  pan = null;
+  const c = pinchCenter();
+  const p = gridPoint(c.x, c.y);
+  pinch = { d0: c.d, z0: view.zoom, ax: p.x, ay: p.y };
+  gestureLock = true;
+  state.hover = null;
+  requestRender();
+}
+function movePinch() {
+  const { width: W, height: H } = state.doc;
+  const c = pinchCenter();
+  const r = canvas.getBoundingClientRect();
+  view.zoom = clamp((pinch.z0 * c.d) / pinch.d0, 1, maxZoom());
+  view.x = pinch.ax - (((c.x - r.left) / r.width) * W) / view.zoom;
+  view.y = pinch.ay - (((c.y - r.top) / r.height) * H) / view.zoom;
+  clampView();
+  updateZoomUi();
+  requestRender();
+}
+
+function applyTap(tool, x, y) {
   if (tool === "picker") {
     const c = getPixel(frameView(state.doc), x, y);
     if (c) { setColor(c); setTool("pencil"); } else toast("That pixel is empty");
     return;
   }
-
   history.push(state.doc);
   const img = editFrame(state.doc);
-  if (tool === "fill") {
-    if (floodFill(img, x, y, state.color)) { commit(); rememberColor(state.color); } else history.discard();
+  if (floodFill(img, x, y, state.color)) { commit(); rememberColor(state.color); } else history.discard();
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { e.preventDefault(); startPinch(); return; }
+    if (touches.size > 2 || gestureLock) return;
+  }
+  if (state.stroke || pan || pendingTap) return;
+  const middle = e.button === 1;
+  if (e.button !== 0 && e.button !== 2 && !middle) return;
+  e.preventDefault();
+  if (middle || (state.tool === "move" && e.button === 0)) {
+    pan = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add("is-panning");
+    return;
+  }
+  const [x, y] = cellAt(e);
+  const tool = e.button === 2 ? "eraser" : state.tool;
+  state.hover = [x, y];
+
+  if (tool === "picker" || tool === "fill") {
+    if (e.pointerType === "touch") pendingTap = { pointerId: e.pointerId, tool, x, y };
+    else applyTap(tool, x, y);
     return;
   }
 
+  const frameIndex = state.doc.current;
+  const before = state.doc.frames[frameIndex];
+  history.push(state.doc);
+  const img = editFrame(state.doc);
   const color = tool === "eraser" ? null : state.color;
   const size = state.sizes[tool];
   const changed = drawLine(img, x, y, x, y, color, { mirror: state.mirror, size });
-  state.stroke = { pointerId: e.pointerId, img, color, size, last: [x, y], changed };
+  state.stroke = { pointerId: e.pointerId, img, color, size, last: [x, y], changed, before, frameIndex };
+  frameDirty = true;
   canvas.setPointerCapture(e.pointerId);
   requestRender();
 });
 
 canvas.addEventListener("pointermove", (e) => {
+  if (touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size >= 2) { movePinch(); return; }
+  }
+  if (pan) {
+    if (e.pointerId !== pan.pointerId) return;
+    panBy(pan.x - e.clientX, pan.y - e.clientY);
+    pan.x = e.clientX;
+    pan.y = e.clientY;
+    return;
+  }
+  if (gestureLock || pendingTap) return;
   const s = state.stroke;
   if (s && e.pointerId !== s.pointerId) return;
   const [x, y] = cellAt(e);
@@ -378,6 +567,7 @@ canvas.addEventListener("pointermove", (e) => {
     if (drawLine(s.img, s.last[0], s.last[1], cx, cy, s.color, { mirror: state.mirror, size: s.size })) s.changed = true;
     s.last = [cx, cy];
   }
+  frameDirty = true;
   state.hover = [x, y];
   updateCoords();
   requestRender();
@@ -396,8 +586,28 @@ function endStroke(e) {
   if (e.pointerType === "touch") state.hover = null;
   requestRender();
 }
-canvas.addEventListener("pointerup", endStroke);
-canvas.addEventListener("pointercancel", endStroke);
+function endPointer(e) {
+  if (touches.delete(e.pointerId)) {
+    if (pinch && touches.size < 2) pinch = null;
+    if (!touches.size) gestureLock = false;
+  }
+  if (pan && e.pointerId === pan.pointerId) {
+    pan = null;
+    canvas.classList.remove("is-panning");
+    return;
+  }
+  if (pendingTap && e.pointerId === pendingTap.pointerId) {
+    const t = pendingTap;
+    pendingTap = null;
+    if (e.type === "pointerup") applyTap(t.tool, t.x, t.y);
+    state.hover = null;
+    requestRender();
+    return;
+  }
+  endStroke(e);
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
 canvas.addEventListener("pointerleave", () => {
   if (state.stroke) return;
   state.hover = null;
@@ -408,6 +618,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // Called after every change to the document.
 function commit() {
+  frameDirty = true;
   markDirty();
   scheduleSave();
   updateHistoryButtons();
@@ -605,7 +816,8 @@ function setTool(tool) {
     b.classList.toggle("is-active", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  canvas.style.cursor = tool === "picker" ? "copy" : tool === "fill" ? "cell" : "crosshair";
+  canvas.style.cursor = tool === "picker" ? "copy" : tool === "fill" ? "cell" : tool === "move" ? "grab" : "crosshair";
+  if (tool === "move" && view.zoom <= 1) toast("Zoom in first (+ or pinch), then drag to move around");
   updateSizes();
   requestRender();
 }
@@ -1157,7 +1369,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" || e.key === ",") { e.preventDefault(); prevFrame(); return; }
   if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); confirmDeleteFrame(); return; }
   if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); setPlaying(!state.playing); return; }
-  const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker" };
+  if (e.key === "+" || e.key === "=") { zoomIn(); return; }
+  if (e.key === "-" || e.key === "_") { zoomOut(); return; }
+  if (e.key === "0") { fitView(); return; }
+  const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker", h: "move" };
   if (tools[k]) { setTool(tools[k]); return; }
   if (e.key === "#") { $("#grid-toggle").click(); return; }
   if (k === "m") { $("#mirror-toggle").click(); return; }
