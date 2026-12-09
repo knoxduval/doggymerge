@@ -383,6 +383,38 @@ main.studio {
 .live-btn:hover { filter: brightness(1.08); }
 .live-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* ---------- See Animation (full screen) ---------- */
+.see-btn { width: 100%; }
+.watch {
+  --watch-bg: #fbf8f4;
+  width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--watch-bg); color: var(--text); overflow: hidden; display: none; flex-direction: column;
+}
+.watch[data-bg="dark"] { --watch-bg: #15110f; }
+.watch[open] { display: flex; }
+.watch::backdrop { background: #000; }
+.watch-stage {
+  flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+}
+.watch-stage canvas {
+  display: block; image-rendering: pixelated; cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #888 30%, transparent);
+}
+.watch-bar {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.watch-frame { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 7.5em; text-align: center; }
+.watch-speed { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.watch-speed input { width: 120px; accent-color: var(--accent); }
+.watch-speed output { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.6em; }
+@media (max-width: 520px) {
+  .watch-bar .top-btn { font-size: 0.82rem; padding: 6px 10px; }
+  .watch-speed input { width: 96px; }
+}
+
 /* ---------- Live world ---------- */
 .live {
   --sky-top: #8fd3ff; --sky-bottom: #e6f6ff; --ground: #6cc24a; --ground-edge: #4f9d33; --dirt: #a8743f;

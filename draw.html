@@ -92,6 +92,7 @@
           <div class="preview" title="Click to play or pause"><canvas id="preview" aria-label="Animation preview" role="img"></canvas></div>
           <div class="anim-controls">
             <button class="btn btn-primary" type="button" id="play-btn" aria-pressed="false">▶ Play</button>
+            <button class="btn btn-ghost see-btn" type="button" id="see-btn" title="Watch the animation on the full screen (A)">📺 See Animation</button>
             <label class="speed">
               <span class="speed-head"><span>Speed</span><output id="fps-out" for="fps">6 fps</output></span>
               <input type="range" id="fps" min="1" max="24" step="1" value="6">
@@ -136,7 +137,7 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · + − 0 zoom · H move · ← → frames · Backspace delete frame · L same as last · Space play · V live · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · + − 0 zoom · H move · ← → frames · Backspace delete frame · L same as last · Space play · A see animation · V live · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 
@@ -179,6 +180,23 @@
     </div>
     <p class="ask-text" id="ask-text"></p>
     <div class="sheet-actions" id="ask-actions"></div>
+  </dialog>
+
+  <!-- See Animation: the animation playing on the full screen -->
+  <dialog class="watch" id="watch-dialog" aria-label="See Animation" data-bg="light">
+    <div class="watch-stage" id="watch-stage">
+      <canvas id="watch-canvas" role="img" aria-label="Your animation playing" title="Tap to pause or play"></canvas>
+    </div>
+    <div class="watch-bar">
+      <button class="top-btn" type="button" id="watch-close">✕ Close</button>
+      <button class="top-btn primary" type="button" id="watch-play" aria-pressed="true">⏸ Pause</button>
+      <span class="watch-frame" id="watch-frame" aria-live="off">Frame 1 of 1</span>
+      <label class="watch-speed"><span>Speed</span>
+        <input type="range" id="watch-fps" min="1" max="24" step="1" value="6">
+        <output id="watch-fps-out" for="watch-fps">6 fps</output>
+      </label>
+      <button class="top-btn" type="button" id="watch-bg" title="Change the background behind your drawing">🌙 Dark</button>
+    </div>
   </dialog>
 
   <!-- Live: the animation comes to life -->

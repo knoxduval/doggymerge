@@ -108,7 +108,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       color: state.color, showGrid: state.showGrid, mirror: state.mirror, onion: state.onion, recent: state.recent,
-      liveFacing: settings.liveFacing, pencilSize: state.sizes.pencil, eraserSize: state.sizes.eraser,
+      liveFacing: settings.liveFacing, watchBg: settings.watchBg, pencilSize: state.sizes.pencil, eraserSize: state.sizes.eraser,
     }));
   } catch { /* ignore */ }
 }
@@ -796,13 +796,7 @@ const fpsInput = $("#fps");
 function showFps() { $("#fps-out").textContent = `${state.fps} fps`; }
 fpsInput.value = String(state.fps);
 showFps();
-fpsInput.addEventListener("input", () => {
-  state.fps = clampFps(fpsInput.value);
-  showFps();
-  if (state.playing) startTimer();
-  markDirty();
-  scheduleSave();
-});
+fpsInput.addEventListener("input", () => setFps(fpsInput.value));
 
 $("#onion-toggle").checked = state.onion;
 $("#onion-toggle").addEventListener("change", (e) => { state.onion = e.target.checked; saveSettings(); requestRender(); });
@@ -1355,6 +1349,112 @@ $("#live-turn").addEventListener("click", () => {
   saveSettings();
 });
 
+// ---------- See Animation (full screen) ----------
+const watchDialog = $("#watch-dialog");
+const watchCanvas = $("#watch-canvas");
+const watchFps = $("#watch-fps");
+const watch = { index: 0, playing: true, timer: 0, fullscreen: false };
+
+// Largest size that fits the screen; whole device pixels per square when possible, so
+// every square is the same size.
+function layoutWatch() {
+  const { width: W, height: H } = state.doc;
+  const stage = $("#watch-stage");
+  const cs = getComputedStyle(stage);
+  const availW = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const dpr = window.devicePixelRatio || 1;
+  let k = Math.max(0.01, Math.min(availW / W, availH / H));
+  if (Math.floor(k * dpr) >= 1) k = Math.floor(k * dpr) / dpr;
+  watchCanvas.style.width = `${W * k}px`;
+  watchCanvas.style.height = `${H * k}px`;
+}
+function showWatchFrame() {
+  const { frames, width: W, height: H } = state.doc;
+  watch.index = ((watch.index % frames.length) + frames.length) % frames.length;
+  paintFull(watchCanvas, frames[watch.index], W, H);
+  $("#watch-frame").textContent = frames.length > 1 ? `Frame ${watch.index + 1} of ${frames.length}` : "Only 1 frame";
+}
+function setWatchPlaying(on) {
+  watch.playing = on;
+  clearInterval(watch.timer);
+  if (on) watch.timer = setInterval(() => { watch.index++; showWatchFrame(); }, 1000 / state.fps);
+  const b = $("#watch-play");
+  b.textContent = on ? "⏸ Pause" : "▶ Play";
+  b.setAttribute("aria-pressed", String(on));
+}
+function showWatchBg() {
+  const dark = watchDialog.dataset.bg === "dark";
+  $("#watch-bg").textContent = dark ? "☀️ Light" : "🌙 Dark";
+}
+function setFps(n) {
+  state.fps = clampFps(n);
+  fpsInput.value = watchFps.value = String(state.fps);
+  showFps();
+  $("#watch-fps-out").textContent = `${state.fps} fps`;
+  if (state.playing) startTimer();
+  if (watch.playing && watchDialog.open) setWatchPlaying(true);
+  markDirty();
+  scheduleSave();
+}
+
+function openWatch() {
+  if (state.stroke || watchDialog.open) return;
+  if (isDocEmpty(state.doc)) { toast("Draw something first, then press See Animation"); return; }
+  if (state.playing) setPlaying(false);
+  watchDialog.dataset.bg = settings.watchBg === "dark" ? "dark" : "light";
+  showWatchBg();
+  watchFps.value = String(state.fps);
+  $("#watch-fps-out").textContent = `${state.fps} fps`;
+  watch.index = 0;
+  openDialog(watchDialog);
+  layoutWatch();
+  showWatchFrame();
+  setWatchPlaying(state.doc.frames.length > 1);
+  if (state.doc.frames.length < 2) toast("Tap Next ▶ to add more frames to animate");
+  // Real full screen where the browser allows it; otherwise the dialog still fills the window.
+  watch.fullscreen = false;
+  try {
+    const req = watchDialog.requestFullscreen?.({ navigationUI: "hide" });
+    if (req) req.then(() => { watch.fullscreen = true; }, () => {});
+  } catch { /* not allowed here */ }
+}
+function closeWatch() {
+  if (watchDialog.open) watchDialog.close();
+}
+watchDialog.addEventListener("close", () => {
+  clearInterval(watch.timer);
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+});
+// Leaving full screen (Esc, or the browser's own control) also closes the player.
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement) { requestAnimationFrame(layoutWatch); return; }
+  if (watch.fullscreen && watchDialog.open) closeWatch();
+  watch.fullscreen = false;
+});
+window.addEventListener("resize", () => { if (watchDialog.open) layoutWatch(); });
+$("#see-btn").addEventListener("click", openWatch);
+$("#watch-close").addEventListener("click", closeWatch);
+$("#watch-play").addEventListener("click", () => setWatchPlaying(!watch.playing));
+watchCanvas.addEventListener("click", () => setWatchPlaying(!watch.playing));
+watchFps.addEventListener("input", () => setFps(watchFps.value));
+$("#watch-bg").addEventListener("click", () => {
+  watchDialog.dataset.bg = watchDialog.dataset.bg === "dark" ? "light" : "dark";
+  settings.watchBg = watchDialog.dataset.bg;
+  saveSettings();
+  showWatchBg();
+});
+watchDialog.addEventListener("keydown", (e) => {
+  if (e.target.closest("input")) return;
+  if (e.key === " ") { e.preventDefault(); setWatchPlaying(!watch.playing); return; }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault();
+    setWatchPlaying(false);
+    watch.index += e.key === "ArrowRight" ? 1 : -1;
+    showWatchFrame();
+  }
+});
+
 // ---------- Keyboard ----------
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
@@ -1379,6 +1479,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "o") { $("#onion-toggle").click(); return; }
   if (k === "l") { sameAsLast(); return; }
   if (k === "v") { openLive(); return; }
+  if (k === "a") { openWatch(); return; }
   if (e.key === "[") { stepSize(-1); return; }
   if (e.key === "]") { stepSize(1); }
 });
