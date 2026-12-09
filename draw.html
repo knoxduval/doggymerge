@@ -52,7 +52,10 @@
       <div class="project-bar">
         <button class="project-name" type="button" id="project-name" title="Rename project">Untitled</button>
         <span class="save-state" id="save-state" aria-live="polite"></span>
+        <span class="mode-btns">
         <button class="live-btn" type="button" id="live-btn" title="Bring your drawing to life: it moves around on its own">🌟 Live</button>
+        <button class="game-btn" type="button" id="game-btn" title="Turn your drawing into a game card: its Power and Toughness come from how it looks (C)">🎮 Game Mode</button>
+        </span>
       </div>
       <div class="stage" id="stage">
         <canvas id="canvas" aria-label="Pixel canvas" role="img"></canvas>
@@ -137,7 +140,7 @@
         <button class="btn btn-primary" type="button" id="export-btn">⬇️ Save PNG</button>
         <button class="btn btn-ghost" type="button" id="clear-btn">🧹 Clear frame</button>
       </section>
-      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · + − 0 zoom · H move · ← → frames · Backspace delete frame · L same as last · Space play · A see animation · V live · O onion skin · # grid · M mirror</p>
+      <p class="hint">Tip: right-click erases. Keys: Ctrl+S save · B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · + − 0 zoom · H move · ← → frames · Backspace delete frame · L same as last · Space play · A see animation · V live · C game mode · O onion skin · # grid · M mirror</p>
     </aside>
   </main>
 
@@ -180,6 +183,31 @@
     </div>
     <p class="ask-text" id="ask-text"></p>
     <div class="sheet-actions" id="ask-actions"></div>
+  </dialog>
+
+  <!-- Game Mode: the drawing as a creature card -->
+  <dialog class="sheet game-sheet" id="game-dialog" aria-labelledby="game-name">
+    <div class="game-card" id="game-card" data-type="fire">
+      <div class="game-card-head">
+        <h2 class="game-name" id="game-name">Creature</h2>
+        <span class="game-type" id="game-type">🔥 Fire</span>
+      </div>
+      <div class="game-art"><canvas id="game-canvas" role="img" aria-label="Your creature"></canvas></div>
+      <p class="game-ability" id="game-ability"></p>
+      <div class="game-stats">
+        <div class="game-stat is-power"><span class="game-stat-label">⚔️ Power</span><span class="game-stat-value" id="game-power">1</span></div>
+        <div class="game-stat is-tough"><span class="game-stat-label">🛡️ Toughness</span><span class="game-stat-value" id="game-tough">1</span></div>
+      </div>
+    </div>
+    <details class="game-why">
+      <summary>Why these numbers?</summary>
+      <div class="game-why-cols">
+        <div><h3>⚔️ Power</h3><ul id="game-power-why"></ul></div>
+        <div><h3>🛡️ Toughness</h3><ul id="game-tough-why"></ul></div>
+      </div>
+    </details>
+    <p class="sheet-note" id="game-tip">Change your drawing and press Game Mode again: bigger, spikier, more colorful or more solid drawings get different stats.</p>
+    <div class="sheet-actions"><button class="btn btn-primary" type="button" id="game-close">Done</button></div>
   </dialog>
 
   <!-- See Animation: the animation playing on the full screen -->

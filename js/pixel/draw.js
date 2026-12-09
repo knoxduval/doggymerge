@@ -7,6 +7,7 @@ import {
   createSerializeCache, maxFramesFor, maxSizeFor, clampSize, sliderToSize, sizeToSlider,
 } from "./model.js";
 import { createLive } from "./live.js";
+import { analyzeCreature } from "./game.js";
 import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
 
 const IMAGE_KEY = "pixelstudio.image.v1";
@@ -1349,6 +1350,73 @@ $("#live-turn").addEventListener("click", () => {
   saveSettings();
 });
 
+// ---------- Game Mode ----------
+// Shows the drawing as a creature card. Its Power and Toughness come from how it looks
+// (see game.js), so changing the drawing changes them; the card says what changed.
+const gameDialog = $("#game-dialog");
+let lastCreature = null; // { power, toughness, key } from the last time, to show what changed
+
+function openGame() {
+  if (state.stroke || gameDialog.open) return;
+  const c = analyzeCreature(state.doc, { name: state.project?.name || "" });
+  if (!c) { toast("Draw something first, then press Game Mode"); return; }
+  if (state.playing) setPlaying(false);
+  const { width: W, height: H } = state.doc;
+  $("#game-card").dataset.type = c.type;
+  $("#game-name").textContent = c.name;
+  $("#game-type").textContent = `${c.typeInfo.emoji} ${c.typeInfo.label}`;
+  $("#game-ability").textContent = c.typeInfo.ability;
+
+  // The art is the drawing cropped to what's drawn, scaled up crisply.
+  const art = $("#game-canvas");
+  const { x, y, w, h } = c.box;
+  const full = paintFull(document.createElement("canvas"), state.doc.frames[c.frame], W, H);
+  art.width = w;
+  art.height = h;
+  const actx = art.getContext("2d");
+  actx.clearRect(0, 0, w, h);
+  actx.drawImage(full, x, y, w, h, 0, 0, w, h);
+  const target = Math.min(300, window.innerWidth - 120) * 0.82;
+  let k = target / Math.max(w, h);
+  if (k >= 1) k = Math.min(40, Math.floor(k)); // whole pixels per square when it fits
+  art.style.width = `${w * k}px`;
+  art.style.height = `${h * k}px`;
+
+  const key = state.project?.id || "draft";
+  const prev = lastCreature && lastCreature.key === key ? lastCreature : null;
+  const showStat = (id, value, before) => {
+    const el = $(id);
+    el.textContent = String(value);
+    el.classList.remove("is-new");
+    void el.offsetWidth; // restart the pop animation
+    el.classList.add("is-new");
+    el.title = before === undefined || before === value ? "" : `Was ${before}`;
+  };
+  showStat("#game-power", c.power, prev?.power);
+  showStat("#game-tough", c.toughness, prev?.toughness);
+  const list = (id, reasons) => $(id).replaceChildren(...reasons.map((r) => {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = `+${r.points}`;
+    li.append(b, ` ${r.text}`);
+    return li;
+  }));
+  list("#game-power-why", c.powerReasons);
+  list("#game-tough-why", c.toughnessReasons);
+
+  const diff = (v, b) => (v > b ? `+${v - b}` : `${v - b}`);
+  const changes = [];
+  if (prev && prev.power !== c.power) changes.push(`Power ${diff(c.power, prev.power)}`);
+  if (prev && prev.toughness !== c.toughness) changes.push(`Toughness ${diff(c.toughness, prev.toughness)}`);
+  $("#game-tip").textContent = changes.length
+    ? `Your changes did this: ${changes.join(", ")} since last time.`
+    : "Change your drawing and press Game Mode again: bigger, spikier, more colorful or more solid drawings get different stats.";
+  lastCreature = { power: c.power, toughness: c.toughness, key };
+  openDialog(gameDialog);
+}
+$("#game-btn").addEventListener("click", openGame);
+$("#game-close").addEventListener("click", () => gameDialog.close());
+
 // ---------- See Animation (full screen) ----------
 const watchDialog = $("#watch-dialog");
 const watchCanvas = $("#watch-canvas");
@@ -1480,6 +1548,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "l") { sameAsLast(); return; }
   if (k === "v") { openLive(); return; }
   if (k === "a") { openWatch(); return; }
+  if (k === "c") { openGame(); return; }
   if (e.key === "[") { stepSize(-1); return; }
   if (e.key === "]") { stepSize(1); }
 });

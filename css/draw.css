@@ -415,6 +415,73 @@ main.studio {
   .watch-speed input { width: 96px; }
 }
 
+/* ---------- Game Mode ---------- */
+.mode-btns { flex: none; display: inline-flex; align-items: center; gap: 8px; align-self: center; }
+.game-btn {
+  flex: none; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; align-self: center;
+  font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; line-height: 1.2; color: #fff;
+  background: linear-gradient(135deg, #2e9c83, #1d3c8f);
+  box-shadow: 0 3px 10px color-mix(in srgb, #1d3c8f 35%, transparent);
+}
+.game-btn:hover { filter: brightness(1.1); }
+.game-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.game-sheet { width: min(400px, calc(100vw - 32px)); padding: 16px; overflow-y: auto; }
+.game-card {
+  --t1: #ff8a3d; --t2: #d94545;
+  border-radius: 18px; padding: 12px; color: #1a1c2c;
+  background: linear-gradient(160deg, var(--t1), var(--t2));
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), 0 6px 18px rgba(0,0,0,.18);
+}
+.game-card[data-type="electric"] { --t1: #ffe27a; --t2: #f0a020; }
+.game-card[data-type="nature"] { --t1: #a7e08a; --t2: #2e8b4a; }
+.game-card[data-type="water"] { --t1: #9fd3ff; --t2: #3a6fd8; }
+.game-card[data-type="magic"] { --t1: #d9b8ff; --t2: #7b5bc9; }
+.game-card[data-type="shadow"] { --t1: #6b6680; --t2: #24202e; }
+.game-card[data-type="metal"] { --t1: #e3e6ea; --t2: #8b8f99; }
+.game-card[data-type="ghost"] { --t1: #ffffff; --t2: #c8d2e6; }
+.game-card[data-type="rainbow"] { --t2: #7b5bc9; background: linear-gradient(135deg, #ff8a3d, #ffd23f, #3fb950, #5b8def, #7b5bc9); }
+.game-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(255,255,255,.82); border-radius: 12px; padding: 6px 10px;
+}
+.game-name {
+  margin: 0; min-width: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.2rem !important;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a1c2c;
+}
+.game-type { flex: none; font-weight: 800; font-size: 0.85rem; background: rgba(0,0,0,.08); border-radius: 999px; padding: 3px 9px; }
+.game-art {
+  margin: 10px 0; aspect-ratio: 1; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255,255,255,.95), rgba(255,255,255,.55) 70%),
+    var(--t1);
+  box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); overflow: hidden;
+}
+.game-art canvas { image-rendering: pixelated; display: block; }
+.game-ability {
+  margin: 0 0 10px; background: rgba(255,255,255,.82); border-radius: 12px; padding: 8px 10px;
+  font-weight: 700; font-size: 0.92rem;
+}
+.game-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.game-stat {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 14px; padding: 8px 6px;
+  background: rgba(255,255,255,.9); box-shadow: 0 2px 6px rgba(0,0,0,.12);
+}
+.game-stat-label { font-weight: 800; font-size: 0.82rem; color: #4a4e5a; }
+.game-stat-value { font-family: var(--font-display); font-weight: 800; font-size: 2.2rem; line-height: 1; }
+.game-stat.is-power .game-stat-value { color: #c0392b; }
+.game-stat.is-tough .game-stat-value { color: #1d3c8f; }
+.game-stat-value.is-new { animation: stat-pop .5s ease; }
+@keyframes stat-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+.game-why { margin-top: 12px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 12px; }
+.game-why summary { cursor: pointer; font-weight: 800; }
+.game-why-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.game-why h3 { margin: 0 0 4px; font-size: 0.85rem; }
+.game-why ul { margin: 0; padding: 0; list-style: none; font-size: 0.8rem; display: flex; flex-direction: column; gap: 3px; }
+.game-why li b { display: inline-block; min-width: 2em; }
+@media (max-width: 420px) { .game-why-cols { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .game-stat-value.is-new { animation: none; } }
+
 /* ---------- Live world ---------- */
 .live {
   --sky-top: #8fd3ff; --sky-bottom: #e6f6ff; --ground: #6cc24a; --ground-edge: #4f9d33; --dirt: #a8743f;
@@ -508,7 +575,7 @@ main.studio {
   .cloud.c2 { left: 55%; } .cloud.c3 { left: 30%; }
 }
 @media (max-width: 520px) {
-  .live-btn { padding: 5px 11px; font-size: 0.85rem; }
+  .live-btn, .game-btn { padding: 5px 11px; font-size: 0.85rem; }
   .live-bar .top-btn, .live-mode { font-size: 0.82rem; padding: 6px 10px; }
 }
 
@@ -554,4 +621,10 @@ main.studio {
   .draw-page .brand { gap: 6px; }
   .top-actions { gap: 4px; }
   .top-btn { padding: 7px 8px; }
+}
+
+/* Narrow phones: the Live and Game Mode buttons wrap under the project name instead of squeezing it. */
+@media (max-width: 440px) {
+  .project-bar { flex-wrap: wrap; row-gap: 6px; align-items: center; }
+  .project-name { flex: 0 0 auto; max-width: 100%; }
 }
