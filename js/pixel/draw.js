@@ -7,7 +7,11 @@ import {
   createSerializeCache, maxFramesFor, maxSizeFor, clampSize, sliderToSize, sizeToSlider,
 } from "./model.js";
 import { createLive } from "./live.js";
-import { analyzeCreature } from "./game.js";
+import { analyzeCreature, TYPES } from "./game.js";
+import {
+  cpuFor, makeFighter, newBattle, playTurn, cpuChooseMove, recordWin, validProgress, counterTypes,
+  isBossLevel, SPECIALS, MAX_LEVEL,
+} from "./battle.js";
 import { openProjectStore, newProjectId, storeErrorMessage, MAX_PROJECT_BYTES } from "./projects.js";
 
 const IMAGE_KEY = "pixelstudio.image.v1";
@@ -109,7 +113,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       color: state.color, showGrid: state.showGrid, mirror: state.mirror, onion: state.onion, recent: state.recent,
-      liveFacing: settings.liveFacing, watchBg: settings.watchBg, pencilSize: state.sizes.pencil, eraserSize: state.sizes.eraser,
+      liveFacing: settings.liveFacing, watchBg: settings.watchBg, battle: settings.battle, pencilSize: state.sizes.pencil, eraserSize: state.sizes.eraser,
     }));
   } catch { /* ignore */ }
 }
@@ -1416,6 +1420,285 @@ function openGame() {
 }
 $("#game-btn").addEventListener("click", openGame);
 $("#game-close").addEventListener("click", () => gameDialog.close());
+$("#game-battle").addEventListener("click", () => { gameDialog.close(); openLadder(); });
+
+// ---------- Battles ----------
+// Your creature (from Game Mode) against CPU creatures from Lv 1 to Lv 100. Progress
+// (your creature's level and the highest unlocked CPU) is kept in this browser and shared
+// by all your drawings, so you can redraw a stronger creature and keep climbing.
+const ladderDialog = $("#ladder-dialog");
+const battleDialog = $("#battle-dialog");
+const progress = () => validProgress(settings.battle);
+const fmtStat = (n) => String(Math.max(1, Math.round(n)));
+const typeLabel = (t) => `${TYPES[t].emoji} ${TYPES[t].label}`;
+
+// Draws pixels cropped to `box` onto a canvas at one pixel per square.
+function paintCrop(cnv, pixels, W, H, box = { x: 0, y: 0, w: W, h: H }) {
+  const full = paintFull(document.createElement("canvas"), pixels, W, H);
+  cnv.width = box.w;
+  cnv.height = box.h;
+  const c = cnv.getContext("2d");
+  c.clearRect(0, 0, box.w, box.h);
+  c.drawImage(full, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+}
+// Scales a sprite canvas to fit `px` CSS pixels, in whole pixels per square when it can.
+function fitSprite(cnv, px) {
+  let k = px / Math.max(cnv.width, cnv.height);
+  if (k >= 1) k = Math.floor(k);
+  cnv.style.width = `${cnv.width * k}px`;
+  cnv.style.height = `${cnv.height * k}px`;
+}
+
+function yourCreature() {
+  const c = analyzeCreature(state.doc, { name: state.project?.name || "" });
+  return c && { ...c, level: progress().level };
+}
+
+function openLadder() {
+  if (state.stroke) return;
+  const me = yourCreature();
+  if (!me) { toast("Draw something first, then press Game Mode"); return; }
+  if (state.playing) setPlaying(false);
+  const p = progress();
+  paintCrop($("#ladder-you-art"), state.doc.frames[me.frame], state.doc.width, state.doc.height, me.box);
+  $("#ladder-you-name").textContent = `${me.name} · Lv ${p.level}`;
+  $("#ladder-you-stats").textContent = `${typeLabel(me.type)} · ⚔️ ${me.power} 🛡️ ${me.toughness}` +
+    (p.level > 1 ? ` (+${((p.level - 1) * 0.06).toFixed(1)} from levels)` : "") + (p.champion ? " · 🏆 Champion" : "");
+  const next = p.champion ? MAX_LEVEL : p.unlocked;
+  const cpu = cpuFor(next);
+  paintCrop($("#ladder-next-art"), cpu.art.pixels, cpu.art.width, cpu.art.height);
+  $("#ladder-next-label").textContent = p.champion ? "Rematch the champion" : isBossLevel(next) ? "Next up · 👑 Boss" : "Next up";
+  $("#ladder-next-name").textContent = `Lv ${next} ${cpu.name}`;
+  $("#ladder-next-stats").textContent = `${typeLabel(cpu.type)} · ⚔️ ${fmtStat(cpu.power)} 🛡️ ${fmtStat(cpu.toughness)}`;
+  $("#ladder-fight").textContent = "Fight!";
+  $("#ladder-fight").onclick = () => startBattle(next);
+
+  $("#ladder-grid").replaceChildren(...Array.from({ length: MAX_LEVEL }, (_, i) => {
+    const L = i + 1;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ladder-cell";
+    b.setAttribute("role", "listitem");
+    b.textContent = String(L);
+    const beaten = L < p.unlocked || (L === MAX_LEVEL && p.champion);
+    const locked = L > p.unlocked;
+    b.disabled = locked;
+    b.classList.toggle("is-beaten", beaten);
+    b.classList.toggle("is-next", L === p.unlocked && !p.champion);
+    b.classList.toggle("is-boss", isBossLevel(L));
+    const c = cpuFor(L);
+    b.title = locked ? `Lv ${L} — locked` : `Lv ${L} ${c.name} (${TYPES[c.type].label})${beaten ? " — beaten" : ""}`;
+    b.setAttribute("aria-label", b.title);
+    b.addEventListener("click", () => startBattle(L));
+    return b;
+  }));
+  openDialog(ladderDialog);
+  ladderDialog.querySelector(".is-next")?.scrollIntoView({ block: "nearest" });
+}
+$("#ladder-close").addEventListener("click", () => ladderDialog.close());
+
+const bt = { battle: null, level: 1, busy: false, shown: { you: 0, cpu: 0 }, token: 0 };
+const sideOf = (f) => (f === bt.battle.you ? "you" : "cpu");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function layoutBattle() {
+  const col = $("#fighter-you");
+  const stage = col.querySelector(".fighter-stage");
+  const px = Math.max(48, Math.min(col.clientWidth * 0.9, stage.clientHeight * 0.85, 320));
+  fitSprite($("#you-sprite"), px);
+  fitSprite($("#cpu-sprite"), px);
+}
+
+function renderFighter(side) {
+  const f = bt.battle[side];
+  const hp = Math.max(0, Math.min(f.maxHp, bt.shown[side]));
+  const frac = hp / f.maxHp;
+  const fill = $(`#${side}-hp-fill`);
+  fill.style.width = `${frac * 100}%`;
+  fill.classList.toggle("is-mid", frac <= 0.5 && frac > 0.2);
+  fill.classList.toggle("is-low", frac <= 0.2);
+  $(`#${side}-hp`).textContent = `${Math.round(hp)} / ${f.maxHp}`;
+  const icons = [];
+  if (f.burn) icons.push("🔥");
+  if (f.shield) icons.push("🛡️".repeat(f.shield));
+  if (f.hex) icons.push("🌀");
+  if (f.stunned) icons.push("💫");
+  if (f.dodge) icons.push("👻");
+  $(`#${side}-status`).textContent = icons.join(" ");
+}
+
+function updateMoves() {
+  const you = bt.battle.you;
+  const ready = you.cooldown === 0;
+  const sp = SPECIALS[you.type];
+  $("#special-name").textContent = `✨ ${sp.name}`;
+  $("#special-note").textContent = ready ? sp.text : `Ready in ${you.cooldown} turn${you.cooldown === 1 ? "" : "s"}`;
+  for (const b of $("#battle-moves").querySelectorAll(".move-btn")) {
+    b.disabled = bt.busy || bt.battle.over || (b.dataset.move === "special" && !ready);
+  }
+  $("#battle-turn").textContent = `Turn ${bt.battle.turn}`;
+}
+
+function startBattle(level) {
+  const me = yourCreature();
+  if (!me) return;
+  const p = progress();
+  if (level > p.unlocked) return;
+  ladderDialog.close();
+  const cpuInfo = cpuFor(level);
+  bt.level = level;
+  bt.token++;
+  bt.busy = false;
+  bt.battle = newBattle(
+    makeFighter({ name: me.name, type: me.type, power: me.power, toughness: me.toughness, level: p.level }),
+    makeFighter({ name: cpuInfo.name, type: cpuInfo.type, power: cpuInfo.power, toughness: cpuInfo.toughness, level, cpu: true }),
+  );
+  bt.shown = { you: bt.battle.you.maxHp, cpu: bt.battle.cpu.maxHp };
+
+  paintCrop($("#you-sprite"), state.doc.frames[me.frame], state.doc.width, state.doc.height, me.box);
+  paintCrop($("#cpu-sprite"), cpuInfo.art.pixels, cpuInfo.art.width, cpuInfo.art.height);
+  $("#you-name").textContent = me.name;
+  $("#you-lv").textContent = `Lv ${p.level}`;
+  $("#you-type").textContent = `${typeLabel(me.type)} · ⚔️ ${me.power} 🛡️ ${me.toughness}`;
+  $("#cpu-name").textContent = cpuInfo.name;
+  $("#cpu-lv").textContent = `Lv ${level}`;
+  $("#cpu-type").textContent = `${typeLabel(cpuInfo.type)} · ⚔️ ${fmtStat(cpuInfo.power)} 🛡️ ${fmtStat(cpuInfo.toughness)}`;
+  $("#battle-title").textContent = `${cpuInfo.boss ? "👑 Boss · " : ""}Lv ${level}${level === MAX_LEVEL ? " · Final battle" : ""}`;
+  for (const id of ["#fighter-you", "#fighter-cpu"]) $(id).className = "fighter";
+  $("#battle-result").hidden = true;
+  renderFighter("you");
+  renderFighter("cpu");
+  updateMoves();
+  say(`${cpuInfo.boss ? "👑 Boss battle! " : ""}The Lv ${level} ${cpuInfo.name} wants to fight. What will ${me.name} do?`);
+  openDialog(battleDialog);
+  requestAnimationFrame(layoutBattle);
+}
+
+function say(text) { $("#battle-log").textContent = text; }
+
+function floatNum(side, text, kind = "") {
+  const stage = $(`#fighter-${side} .fighter-stage`);
+  const el = document.createElement("span");
+  el.className = `float-num ${kind}`;
+  el.textContent = text;
+  stage.append(el);
+  setTimeout(() => el.remove(), 1000);
+}
+function flash(side, cls, ms = 450) {
+  const el = $(`#fighter-${side}`);
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), ms);
+}
+
+async function showEvent(e, token) {
+  if (token !== bt.token) return;
+  const who = sideOf(e.who);
+  const target = e.target ? sideOf(e.target) : who;
+  if (e.kind === "hit") {
+    flash(who, "is-lunge", 350);
+    await wait(170);
+    bt.shown[target] -= e.amount;
+    flash(target, "is-hurt", 400);
+    floatNum(target, `-${e.amount}`, e.crit ? "is-crit" : "");
+    const notes = [];
+    if (e.crit) notes.push("Critical hit!");
+    if (e.mult > 1) notes.push(`${TYPES[e.who.type].label} is strong against ${TYPES[e.target.type].label}!`);
+    if (e.mult < 1) notes.push(`${TYPES[e.target.type].label} resists ${TYPES[e.who.type].label}…`);
+    say(`${e.who.name} hits for ${e.amount}! ${notes.join(" ")}`.trim());
+  } else if (e.kind === "heal") {
+    bt.shown[who] += e.amount;
+    floatNum(who, `+${e.amount}`, "is-heal");
+    say(`${e.who.name} recovers ${e.amount} HP.`);
+  } else if (e.kind === "burn") {
+    bt.shown[who] -= e.amount;
+    flash(who, "is-hurt", 400);
+    floatNum(who, `-${e.amount}`);
+    say(e.text);
+  } else if (e.kind === "miss") {
+    flash(who, "is-lunge", 350);
+    flash(target, "is-dodge", 450);
+    say(e.text);
+  } else if (e.kind === "faint") {
+    $(`#fighter-${who}`).classList.add("is-fainted");
+    say(e.text);
+  } else {
+    if (e.special) flash(who, "is-special", 600);
+    say(e.text);
+  }
+  renderFighter("you");
+  renderFighter("cpu");
+  await wait(e.kind === "status" && !e.special ? 650 : 850);
+}
+
+async function chooseMove(move) {
+  if (!bt.battle || bt.busy || bt.battle.over) return;
+  if (move === "special" && bt.battle.you.cooldown > 0) return;
+  bt.busy = true;
+  updateMoves();
+  const token = bt.token;
+  const events = playTurn(bt.battle, move, cpuChooseMove(bt.battle));
+  for (const e of events) await showEvent(e, token);
+  if (token !== bt.token) return;
+  bt.busy = false;
+  if (bt.battle.over) { endBattle(); return; }
+  updateMoves();
+  say(`What will ${bt.battle.you.name} do?`);
+}
+for (const b of $("#battle-moves").querySelectorAll(".move-btn")) b.addEventListener("click", () => chooseMove(b.dataset.move));
+
+function endBattle() {
+  updateMoves();
+  const won = bt.battle.winner === "you";
+  const L = bt.level;
+  const lines = [];
+  const actions = [];
+  const button = (label, kind, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `btn btn-${kind}`;
+    b.textContent = label;
+    b.addEventListener("click", fn);
+    actions.push(b);
+    return b;
+  };
+  if (won) {
+    const r = recordWin(settings.battle, L);
+    settings.battle = r.progress;
+    saveSettings();
+    $("#result-title").textContent = L === MAX_LEVEL ? "🏆 Champion!" : "🎉 You win!";
+    lines.push(L === MAX_LEVEL ? `You beat the Lv ${MAX_LEVEL} ${bt.battle.cpu.name}. Your creature is the champion!` : `${bt.battle.you.name} beat the Lv ${L} ${bt.battle.cpu.name}.`);
+    if (r.leveledUp) lines.push(`Your creature grew to Lv ${r.progress.level}! (+0.06 Power and Toughness per level)`);
+    if (r.unlockedNew) lines.push(`Lv ${r.progress.unlocked} is unlocked.`);
+    if (L < MAX_LEVEL) button(`Next: Lv ${L + 1} ▶`, "primary", () => startBattle(L + 1));
+  } else {
+    $("#result-title").textContent = "💥 You lost";
+    const counters = counterTypes(bt.battle.cpu.type).map((t) => TYPES[t].label);
+    lines.push(`The Lv ${L} ${bt.battle.cpu.name} was too strong this time.`);
+    lines.push(`Tip: Defend when you're low, save your special for a big moment, or redraw a stronger creature` +
+      (counters.length ? ` — ${counters.join(" or ")} types hit ${TYPES[bt.battle.cpu.type].label} extra hard.` : "."));
+    button("Try again", "primary", () => startBattle(L));
+  }
+  button("Ladder", "ghost", () => { battleDialog.close(); openLadder(); });
+  button("Back to drawing", "ghost", () => battleDialog.close());
+  $("#result-text").textContent = lines.join("\n");
+  $("#result-actions").replaceChildren(...actions);
+  $("#battle-result").hidden = false;
+  actions[0].focus();
+}
+
+function leaveBattle() {
+  battleDialog.close();
+}
+$("#battle-leave").addEventListener("click", leaveBattle);
+battleDialog.addEventListener("close", () => { bt.token++; bt.busy = false; });
+window.addEventListener("resize", () => { if (battleDialog.open) layoutBattle(); });
+battleDialog.addEventListener("keydown", (e) => {
+  const moves = { 1: "attack", 2: "defend", 3: "special", a: "attack", d: "defend", s: "special" };
+  const m = moves[e.key.toLowerCase()];
+  if (m && $("#battle-result").hidden) { e.preventDefault(); chooseMove(m); }
+});
 
 // ---------- See Animation (full screen) ----------
 const watchDialog = $("#watch-dialog");
@@ -1549,6 +1832,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "v") { openLive(); return; }
   if (k === "a") { openWatch(); return; }
   if (k === "c") { openGame(); return; }
+  if (k === "x") { openLadder(); return; }
   if (e.key === "[") { stepSize(-1); return; }
   if (e.key === "]") { stepSize(1); }
 });

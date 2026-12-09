@@ -207,7 +207,79 @@
       </div>
     </details>
     <p class="sheet-note" id="game-tip">Change your drawing and press Game Mode again: bigger, spikier, more colorful or more solid drawings get different stats.</p>
-    <div class="sheet-actions"><button class="btn btn-primary" type="button" id="game-close">Done</button></div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" type="button" id="game-close">Done</button>
+      <button class="btn btn-primary battle-cta" type="button" id="game-battle">⚔️ Battle!</button>
+    </div>
+  </dialog>
+
+  <!-- Battle ladder: CPU creatures from Lv 1 to Lv 100 -->
+  <dialog class="sheet ladder-sheet" id="ladder-dialog" aria-labelledby="ladder-title">
+    <div class="sheet-head">
+      <h2 id="ladder-title">⚔️ Battle ladder</h2>
+      <button class="btn btn-ghost" type="button" id="ladder-close">✕ Close</button>
+    </div>
+    <div class="ladder-you">
+      <canvas id="ladder-you-art" aria-hidden="true"></canvas>
+      <div class="ladder-you-text">
+        <strong id="ladder-you-name">Your creature</strong>
+        <span id="ladder-you-stats"></span>
+      </div>
+    </div>
+    <div class="ladder-next">
+      <canvas id="ladder-next-art" aria-hidden="true"></canvas>
+      <div class="ladder-next-text">
+        <span class="ladder-next-label" id="ladder-next-label">Next up</span>
+        <strong id="ladder-next-name">Lv 1</strong>
+        <span id="ladder-next-stats"></span>
+      </div>
+      <button class="btn btn-primary" type="button" id="ladder-fight">Fight!</button>
+    </div>
+    <p class="sheet-note">Beat a level to unlock the next one. Your creature levels up as it wins; 👑 levels are bosses. Tap any unlocked level to fight it.</p>
+    <div class="ladder-grid" id="ladder-grid" role="list" aria-label="Levels 1 to 100"></div>
+  </dialog>
+
+  <!-- Battle -->
+  <dialog class="battle" id="battle-dialog" aria-label="Battle">
+    <div class="battle-top">
+      <button class="top-btn" type="button" id="battle-leave">🏳️ Leave</button>
+      <span class="battle-title" id="battle-title">Lv 1</span>
+      <span class="battle-turn" id="battle-turn">Turn 1</span>
+    </div>
+    <div class="arena" id="arena">
+      <div class="fighter" id="fighter-you" data-side="you">
+        <div class="fighter-info">
+          <div class="fighter-name"><span id="you-name">You</span> <span class="fighter-lv" id="you-lv">Lv 1</span></div>
+          <div class="fighter-type" id="you-type"></div>
+          <div class="hp"><div class="hp-fill" id="you-hp-fill"></div></div>
+          <div class="hp-text"><span id="you-hp">0 / 0</span> HP <span class="fighter-status" id="you-status"></span></div>
+        </div>
+        <div class="fighter-stage"><div class="sprite-wrap"><canvas class="sprite" id="you-sprite" role="img" aria-label="Your creature"></canvas></div></div>
+      </div>
+      <div class="versus" aria-hidden="true">VS</div>
+      <div class="fighter" id="fighter-cpu" data-side="cpu">
+        <div class="fighter-info">
+          <div class="fighter-name"><span id="cpu-name">CPU</span> <span class="fighter-lv" id="cpu-lv">Lv 1</span></div>
+          <div class="fighter-type" id="cpu-type"></div>
+          <div class="hp"><div class="hp-fill" id="cpu-hp-fill"></div></div>
+          <div class="hp-text"><span id="cpu-hp">0 / 0</span> HP <span class="fighter-status" id="cpu-status"></span></div>
+        </div>
+        <div class="fighter-stage"><div class="sprite-wrap"><canvas class="sprite" id="cpu-sprite" role="img" aria-label="CPU creature"></canvas></div></div>
+      </div>
+      <div class="battle-result" id="battle-result" hidden>
+        <div class="battle-result-card">
+          <h2 id="result-title">You win!</h2>
+          <p id="result-text"></p>
+          <div class="battle-result-actions" id="result-actions"></div>
+        </div>
+      </div>
+    </div>
+    <p class="battle-log" id="battle-log" aria-live="polite">What will you do?</p>
+    <div class="battle-moves" id="battle-moves">
+      <button class="move-btn is-attack" type="button" data-move="attack"><span class="move-name">⚔️ Attack</span><span class="move-note">A solid hit</span></button>
+      <button class="move-btn is-defend" type="button" data-move="defend"><span class="move-name">🛡️ Defend</span><span class="move-note">Halve damage, heal a bit</span></button>
+      <button class="move-btn is-special" type="button" data-move="special"><span class="move-name" id="special-name">✨ Special</span><span class="move-note" id="special-note">Ready!</span></button>
+    </div>
   </dialog>
 
   <!-- See Animation: the animation playing on the full screen -->

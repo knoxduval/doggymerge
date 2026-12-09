@@ -5,6 +5,8 @@
 // Toughness = 1 + size + solid body + armor colors (dark, metal, cool) + symmetry
 // Each part is a whole number of points so the card can list exactly why.
 
+import { SPECIALS } from "./battle.js";
+
 export const MAX_STAT = 10;
 
 // The element a color belongs to, from its hue, saturation and lightness.
@@ -19,6 +21,10 @@ export const TYPES = {
   ghost: { label: "Ghost", emoji: "👻", noun: "Wisp", ability: "Fade — dodges every other attack." },
   rainbow: { label: "Rainbow", emoji: "🌈", noun: "Prism", ability: "Prism — uses the best ability of any type." },
 };
+
+// The ability text is the type's real battle special (battle.js), so the card and the
+// battles always agree.
+for (const [t, info] of Object.entries(TYPES)) info.ability = `${SPECIALS[t].name} — ${SPECIALS[t].text}`;
 
 export function hexToHsl(hex) {
   const n = parseInt(hex.slice(1), 16);
