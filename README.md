@@ -18,10 +18,11 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 `draw.html` is a pixel-art editor (open **/draw.html** on the site).
 
 - Pencil, eraser, paint-bucket fill and color picker, with gap-free strokes for fast mouse, finger or stylus movement.
+- **🔀 Change location** (R): press on any part of your drawing and drag. The whole connected piece (every drawn square touching it, including at corners, in any color) moves with your finger or mouse, shown by a dashed box, and stays inside the grid. Letting go drops it on top of whatever is there; Undo puts it back.
 - **Brush size**: pencil and eraser come in 1, 2, 3, 4 and 6 pixel thicknesses, each remembered separately (a thin pencil and a thick eraser). The outline on the canvas shows exactly what the brush will cover.
 - 24-color palette, any custom color (color picker or hex), and your recently used colors.
 - **Grid size slider** from 10×10 to 300×300 (with a box to type an exact size), toggleable grid, and a mirror mode for symmetrical drawings. Dragging is previewed live and letting go is one undo step.
-- **Zoom**: − / + buttons (tap the % to see the whole grid again), + − 0 keys, Ctrl/⌘ + scroll or a trackpad pinch to zoom where you point, and two-finger pinch on phones and tablets. Move around with two fingers, the ✋ Move tool (H), the middle mouse button or the scroll wheel. A small map in the corner shows which part you're looking at.
+- **Zoom**: − / + buttons (tap the % to see the whole grid again), + − 0 keys, Ctrl/⌘ + scroll or a trackpad pinch to zoom where you point, and two-finger pinch on phones and tablets. Move around with two fingers, the ✋ Pan tool (H), the middle mouse button or the scroll wheel. A small map in the corner shows which part you're looking at.
 - **Animation frames**: **Next ▶** moves to the next frame, or adds a new blank grid on the last one. **Same as Last** copies the previous frame onto the current one so you only redraw what moves. Frames show as thumbnails you can tap, copy, reorder or delete (tap a frame and press Backspace, or use 🗑️ Delete; both ask "Are you sure?" first), and the previous frame shows faintly (onion skin) so you can line up the next drawing.
 - **Playback**: a live preview loops through all frames at 1–24 frames per second.
 - **📺 See Animation** (or A) plays the animation on the full screen, as big as it fits with crisp pixels. Pause or play (tap the picture or press Space), step through frames with ←/→ while paused, change the speed, and switch between a light and dark background. ✕ Close or Esc goes back.
@@ -31,7 +32,7 @@ Works in any modern browser and adapts to phone (iPhone), tablet (iPad) and desk
 - Undo/redo (including frame changes), and your animation autosaves in the browser.
 - **Projects**: **💾 Save** keeps the drawing as a named project (it asks for a name the first time; Ctrl/⌘+S works too). **⭐ Favorites** lists your saved projects to open, rename or delete, and **＋ New project** (or **✨ New animation** in the top bar) starts a fresh design, offering to save unsaved work first. On claude.ai, projects are stored privately in your Claude account (people who open a shared link with view-only access save in their own browser instead); elsewhere they're stored in the browser.
 - **Save PNG** exports the current frame as a crisp, scaled-up image (about 1024px) with a transparent background.
-- Keyboard: B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · H move · + − 0 zoom · ←/→ frames · Backspace delete frame · L same as last · Space play · A see animation · V live · C game mode · X battle ladder · 1/2/3 battle moves · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
+- Keyboard: B pencil · E eraser · [ ] thinner/thicker · G fill · I pick · R change location · H pan · + − 0 zoom · ←/→ frames · Backspace delete frame · L same as last · Space play · A see animation · V live · C game mode · X battle ladder · 1/2/3 battle moves · O onion skin · # grid · M mirror · Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z redo. Right-click erases.
 
 A private copy is also hosted as a claude.ai artifact. `node scripts/build-artifact.mjs` builds that version into `dist/` (without PNG export, since artifact pages block downloads).
 

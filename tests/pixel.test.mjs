@@ -296,3 +296,39 @@ test("history keeps fewer steps on big grids", () => {
   while (h.undo(doc)) n++;
   assert.equal(n, 20);
 });
+
+test("connectedPiece finds everything touching, including corners, across colors", async () => {
+  const { connectedPiece } = await import("../js/pixel/model.js");
+  const img = createImage(6, 6);
+  setPixel(img, 1, 1, "#ff0000");
+  setPixel(img, 2, 2, "#00ff00"); // diagonal neighbour, different color
+  setPixel(img, 2, 3, "#00ff00");
+  setPixel(img, 5, 5, "#0000ff"); // separate piece
+  const p = connectedPiece(img, 2, 3);
+  assert.equal(p.cells.length, 3);
+  assert.deepEqual(p.box, { x: 1, y: 1, w: 2, h: 3 });
+  assert.equal(connectedPiece(img, 0, 0), null);
+  assert.equal(connectedPiece(img, 5, 5).cells.length, 1);
+});
+
+test("movePiece moves a piece, leaves others alone, and offsets are clamped to the grid", async () => {
+  const { connectedPiece, movePiece, clampPieceOffset } = await import("../js/pixel/model.js");
+  const img = createImage(6, 6);
+  setPixel(img, 0, 0, "#ff0000");
+  setPixel(img, 1, 0, "#ff0000");
+  setPixel(img, 5, 5, "#0000ff");
+  const before = img.pixels.slice();
+  const p = connectedPiece(img, 0, 0);
+  const out = movePiece(img.pixels, 6, p.cells, 2, 3);
+  assert.deepEqual(img.pixels, before, "original untouched");
+  const get = (x, y) => out[y * 6 + x];
+  assert.equal(get(0, 0), null);
+  assert.equal(get(2, 3), "#ff0000");
+  assert.equal(get(3, 3), "#ff0000");
+  assert.equal(get(5, 5), "#0000ff");
+  assert.deepEqual(clampPieceOffset(p.box, 6, 6, 10, 10), [4, 5]);
+  assert.deepEqual(clampPieceOffset(p.box, 6, 6, -3, -1), [0, 0]);
+  // overlapping its own old spot works (shift by one)
+  const shifted = movePiece(img.pixels, 6, p.cells, 1, 0);
+  assert.deepEqual([shifted[0], shifted[1], shifted[2]], [null, "#ff0000", "#ff0000"]);
+});

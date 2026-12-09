@@ -375,3 +375,56 @@ export function deserialize(raw) {
     return null;
   }
 }
+
+// ---------- Moving a connected piece ("Change location") ----------
+// The piece is every drawn cell joined to (x, y) through sides or corners, whatever its
+// color. Returns { cells: [indices], box: {x, y, w, h} }, or null if (x, y) is empty.
+export function connectedPiece(img, x, y) {
+  const { width: W, height: H, pixels } = img;
+  if (!inBounds(img, x, y) || pixels[y * W + x] === null) return null;
+  const seen = new Uint8Array(W * H);
+  const cells = [];
+  const stack = [y * W + x];
+  seen[y * W + x] = 1;
+  let minX = x, maxX = x, minY = y, maxY = y;
+  while (stack.length) {
+    const i = stack.pop();
+    cells.push(i);
+    const cx = i % W, cy = (i - cx) / W;
+    if (cx < minX) minX = cx;
+    if (cx > maxX) maxX = cx;
+    if (cy < minY) minY = cy;
+    if (cy > maxY) maxY = cy;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (seen[j] || pixels[j] === null) continue;
+        seen[j] = 1;
+        stack.push(j);
+      }
+    }
+  }
+  return { cells, box: { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } };
+}
+
+// Limits a move so the piece's box stays inside the grid.
+export function clampPieceOffset(box, width, height, dx, dy) {
+  return [
+    Math.min(width - box.x - box.w, Math.max(-box.x, dx)) || 0, // || 0 avoids -0
+    Math.min(height - box.y - box.h, Math.max(-box.y, dy)) || 0,
+  ];
+}
+
+// A copy of `pixels` with the piece's cells lifted and put down (dx, dy) away, on top of
+// whatever is there. The original array is not changed.
+export function movePiece(pixels, width, cells, dx, dy) {
+  const out = pixels.slice();
+  for (const i of cells) out[i] = null;
+  for (const i of cells) {
+    const x = i % width, y = (i - x) / width;
+    out[(y + dy) * width + (x + dx)] = pixels[i];
+  }
+  return out;
+}

@@ -3,7 +3,7 @@
 import {
   BRUSH_SIZES, brushRange, getPixel, setPixel, drawLine, floodFill, normalizeHex,
   createDoc, frameView, editFrame, goToFrame, insertFrame, duplicateFrame, deleteFrame,
-  moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, createHistory, serialize, deserialize,
+  moveFrame, copyFromPrevious, resizeDoc, isDocEmpty, connectedPiece, movePiece, clampPieceOffset, createHistory, serialize, deserialize,
   createSerializeCache, maxFramesFor, maxSizeFor, clampSize, sliderToSize, sizeToSlider,
 } from "./model.js";
 import { createLive } from "./live.js";
@@ -294,7 +294,19 @@ function render() {
     ctx.setLineDash([]);
   }
 
-  if (state.hover && !state.stroke) {
+  // Change location: a dashed box around the piece being moved.
+  if (state.stroke?.kind === "relocate") {
+    const { box } = state.stroke.piece;
+    const [ox, oy] = state.stroke.offset;
+    const x0 = edgeX(box.x + ox), y0 = edgeY(box.y + oy);
+    ctx.lineWidth = Math.max(2, Math.round((window.devicePixelRatio || 1) * 1.5));
+    ctx.strokeStyle = themeColor("--accent") || "#ff8a3d";
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(x0 - 1, y0 - 1, edgeX(box.x + ox + box.w) - x0 + 2, edgeY(box.y + oy + box.h) - y0 + 2);
+    ctx.setLineDash([]);
+  }
+
+  if (state.hover && !state.stroke && state.tool !== "relocate" && state.tool !== "move") {
     const [hx, hy] = state.hover;
     const brush = state.tool === "pencil" || state.tool === "eraser";
     const [lo, hi] = brushRange(brush ? state.sizes[state.tool] : 1);
@@ -460,6 +472,7 @@ function cancelStroke() {
   state.doc.frames[s.frameIndex] = s.before;
   history.discard();
   state.stroke = null;
+  canvas.classList.remove("is-dragging");
   frameDirty = true;
 }
 
@@ -521,6 +534,23 @@ canvas.addEventListener("pointerdown", (e) => {
   const tool = e.button === 2 ? "eraser" : state.tool;
   state.hover = [x, y];
 
+  if (tool === "relocate") {
+    // Change location: pick up the connected piece under the pointer and drag it.
+    const before = state.doc.frames[state.doc.current];
+    const piece = connectedPiece(frameView(state.doc), x, y);
+    if (!piece) { toast("Press on a drawn piece, then drag it to change its location"); return; }
+    history.push(state.doc);
+    editFrame(state.doc);
+    state.stroke = {
+      kind: "relocate", pointerId: e.pointerId, before, frameIndex: state.doc.current,
+      piece, start: [x, y], offset: [0, 0], changed: false,
+    };
+    canvas.classList.add("is-dragging");
+    canvas.setPointerCapture(e.pointerId);
+    requestRender();
+    return;
+  }
+
   if (tool === "picker" || tool === "fill") {
     if (e.pointerType === "touch") pendingTap = { pointerId: e.pointerId, tool, x, y };
     else applyTap(tool, x, y);
@@ -564,6 +594,20 @@ canvas.addEventListener("pointermove", (e) => {
     }
     return;
   }
+  if (s.kind === "relocate") {
+    const { width: W, height: H } = state.doc;
+    const [dx, dy] = clampPieceOffset(s.piece.box, W, H, x - s.start[0], y - s.start[1]);
+    if (dx !== s.offset[0] || dy !== s.offset[1]) {
+      s.offset = [dx, dy];
+      s.changed = dx !== 0 || dy !== 0;
+      state.doc.frames[s.frameIndex] = movePiece(s.before, W, s.piece.cells, dx, dy);
+      frameDirty = true;
+    }
+    state.hover = [x, y];
+    updateCoords();
+    requestRender();
+    return;
+  }
   // Coalesced events give every sample since the last frame, for smoother fast strokes.
   const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   for (const ev of samples.length ? samples : [e]) {
@@ -582,10 +626,12 @@ function endStroke(e) {
   const s = state.stroke;
   if (!s || e.pointerId !== s.pointerId) return;
   state.stroke = null;
+  canvas.classList.remove("is-dragging");
   if (s.changed) {
     commit();
     if (s.color) rememberColor(s.color);
   } else {
+    if (s.kind === "relocate") state.doc.frames[s.frameIndex] = s.before; // nothing moved
     history.discard();
   }
   if (e.pointerType === "touch") state.hover = null;
@@ -815,7 +861,7 @@ function setTool(tool) {
     b.classList.toggle("is-active", on);
     b.setAttribute("aria-pressed", String(on));
   }
-  canvas.style.cursor = tool === "picker" ? "copy" : tool === "fill" ? "cell" : tool === "move" ? "grab" : "crosshair";
+  canvas.style.cursor = tool === "picker" ? "copy" : tool === "fill" ? "cell" : tool === "move" ? "grab" : tool === "relocate" ? "move" : "crosshair";
   if (tool === "move" && view.zoom <= 1) toast("Zoom in first (+ or pinch), then drag to move around");
   updateSizes();
   requestRender();
@@ -1823,7 +1869,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "+" || e.key === "=") { zoomIn(); return; }
   if (e.key === "-" || e.key === "_") { zoomOut(); return; }
   if (e.key === "0") { fitView(); return; }
-  const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker", h: "move" };
+  const tools = { b: "pencil", p: "pencil", e: "eraser", g: "fill", f: "fill", i: "picker", h: "move", r: "relocate" };
   if (tools[k]) { setTool(tools[k]); return; }
   if (e.key === "#") { $("#grid-toggle").click(); return; }
   if (k === "m") { $("#mirror-toggle").click(); return; }
