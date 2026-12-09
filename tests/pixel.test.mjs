@@ -247,16 +247,16 @@ test("a thick line has no gaps", () => {
   }
 });
 
-test("grid size slider maps 5..1000 logarithmically and round-trips", async () => {
+test("grid size slider maps 10..300 logarithmically and round-trips", async () => {
   const { sliderToSize, sizeToSlider, clampSize, SLIDER_STEPS, MIN_SIZE, MAX_SIZE } = await import("../js/pixel/model.js");
   assert.equal(sliderToSize(0), MIN_SIZE);
   assert.equal(sliderToSize(SLIDER_STEPS), MAX_SIZE);
-  assert.equal(clampSize(2), 5);
-  assert.equal(clampSize(5000), 1000);
-  assert.equal(clampSize("abc"), 5);
-  for (const n of [5, 16, 32, 64, 100, 1000]) assert.equal(sliderToSize(sizeToSlider(n)), n);
+  assert.equal(clampSize(2), 10);
+  assert.equal(clampSize(5000), 300);
+  assert.equal(clampSize("abc"), 10);
+  for (const n of [10, 16, 32, 64, 100, 300]) assert.equal(sliderToSize(sizeToSlider(n)), n);
   // Near the top one slider step spans a few sizes (the number box gives exact ones).
-  assert.ok(Math.abs(sliderToSize(sizeToSlider(333)) - 333) <= 2);
+  assert.ok(Math.abs(sliderToSize(sizeToSlider(250)) - 250) <= 1);
   assert.ok(sliderToSize(SLIDER_STEPS / 2) < 100, "small grids get most of the slider");
 });
 
@@ -264,7 +264,7 @@ test("bigger grids allow fewer frames", async () => {
   const { maxFramesFor, maxSizeFor, MAX_FRAMES } = await import("../js/pixel/model.js");
   assert.equal(maxFramesFor(32, 32), MAX_FRAMES);
   assert.equal(maxFramesFor(1000, 1000), 40);
-  assert.equal(maxSizeFor(1), 1000);
+  assert.equal(maxSizeFor(1), 300);
   assert.ok(maxFramesFor(maxSizeFor(120), maxSizeFor(120)) >= 120);
   const doc = createDoc(1000, 1000);
   for (let i = 0; i < 50; i++) insertFrame(doc);

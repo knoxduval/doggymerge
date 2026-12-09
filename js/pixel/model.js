@@ -3,8 +3,10 @@
 
 export const SIZES = [16, 24, 32, 48, 64];
 // The grid-size slider runs from MIN_SIZE to MAX_SIZE squares on each side.
-export const MIN_SIZE = 5;
-export const MAX_SIZE = 1000;
+export const MIN_SIZE = 10;
+export const MAX_SIZE = 300;
+// Saves from before the slider topped out at 300 can be up to 1000 squares wide and still open.
+export const MAX_LOAD_SIZE = 1000;
 export const MAX_HISTORY = 100;
 
 export function clampSize(n) {
@@ -350,7 +352,7 @@ export function deserialize(raw) {
   try {
     const d = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (!d || !Number.isInteger(d.width) || !Number.isInteger(d.height)) return null;
-    if (d.width < 1 || d.height < 1 || d.width > MAX_SIZE || d.height > MAX_SIZE) return null;
+    if (d.width < 1 || d.height < 1 || d.width > MAX_LOAD_SIZE || d.height > MAX_LOAD_SIZE) return null;
     const n = d.width * d.height;
     let frames;
     if (d.v === 2 || d.v === 3) {

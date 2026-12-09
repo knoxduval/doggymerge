@@ -935,7 +935,7 @@ $("#hex-input").addEventListener("input", (e) => {
 $("#hex-input").addEventListener("blur", (e) => { e.target.value = state.color; e.target.removeAttribute("aria-invalid"); });
 
 // ---------- Canvas settings ----------
-// Grid size: a slider from 5 × 5 to 1000 × 1000, plus a box to type an exact number.
+// Grid size: a slider from 10 × 10 to 300 × 300, plus a box to type an exact number.
 // While dragging, every size is made from the grid as it was when the drag started, so
 // going smaller and back again doesn't lose the drawing; letting go makes it one undo step.
 const sizeRange = $("#size-range");
